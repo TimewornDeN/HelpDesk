@@ -1,0 +1,104 @@
+﻿using FluentValidation;
+using FluentValidation.Results;
+using HelpDesk.API.Common;
+using HelpDesk.API.Features.Tickets.Contracts;
+using Microsoft.AspNetCore.Mvc;
+
+namespace HelpDesk.API.Features.Tickets;
+
+[ApiController]
+[Route("api/tickets")]
+public class TicketsController(ITicketService ticketService) : ControllerBase
+{
+    private readonly ITicketService _ticketService = ticketService;
+
+    private ActionResult ValidationInvalidResult(ValidationResult validationResult)
+    {
+        foreach (var error in validationResult.Errors)
+        {
+            ModelState.AddModelError(
+                error.PropertyName,
+                error.ErrorMessage);
+        }
+
+        return ValidationProblem(ModelState);
+    }
+
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<ReturnTicketDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ReturnTicketDto>> GetTicketById(
+        Guid id, CancellationToken cancellationToken)
+    {
+        ReturnTicketDto? ticket = await _ticketService.GetTicketByIdAsync(id, cancellationToken);
+        return ticket is null ? NotFound() : ticket;
+    }
+
+    [HttpPost]
+    [ProducesResponseType<ReturnTicketDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<ReturnTicketDto>> CreateTicket(
+        [FromBody] CreateTicketDto createTicketDto, IValidator<CreateTicketDto> validator, CancellationToken cancellationToken)
+    {
+        ValidationResult validationResult = await validator.ValidateAsync(createTicketDto, cancellationToken);
+
+        if (!validationResult.IsValid)
+            return ValidationInvalidResult(validationResult);
+
+        ReturnTicketDto ticket = await _ticketService.CreateTicketAsync(createTicketDto, cancellationToken);
+        return CreatedAtAction(nameof(GetTicketById), new { id = ticket.Id }, ticket);
+    }
+
+    [HttpGet]
+    [ProducesResponseType<Paginator<ReturnTicketDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<Paginator<ReturnTicketDto>>> GetAllTickets(
+        [FromQuery] TicketQuery query, IValidator<TicketQuery> validator, CancellationToken cancellationToken)
+    {
+        ValidationResult validationResult = await validator.ValidateAsync(query, cancellationToken);
+
+        return validationResult.IsValid
+            ? await _ticketService.GetAllTicketsAsync(query, cancellationToken)
+            : ValidationInvalidResult(validationResult);
+    }
+
+    [HttpPatch("{id:guid}/status")]
+    [ProducesResponseType<ReturnTicketDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<ReturnTicketDto>> UpdateTicketStatus(
+        Guid id, [FromBody] UpdateTicketStatusDto updateTicketStatusDto, IValidator<UpdateTicketStatusDto> validator, CancellationToken cancellationToken)
+    {
+        ValidationResult validationResult = await validator.ValidateAsync(updateTicketStatusDto, cancellationToken);
+
+        if (!validationResult.IsValid)
+            return ValidationInvalidResult(validationResult);
+
+        UpdateTicketStatusResult updateStatusResult = await _ticketService.UpdateTicketStatusAsync(id, updateTicketStatusDto, cancellationToken);
+
+        return updateStatusResult.Status switch
+        {
+            TicketUpdateStatus.StatusSuccessfullyUpdated => updateStatusResult.Ticket!,
+            TicketUpdateStatus.TicketNotFound => NotFound(),
+            TicketUpdateStatus.InvalidStatusTransition => Conflict(new ProblemDetails
+            {
+                Title = "Invalid status transition",
+                Detail = $"Cannot change status from '{updateTicketStatusDto.Status}' to '{updateStatusResult.Status}'",
+                Status = StatusCodes.Status409Conflict,
+                Extensions =
+                {
+                    ["availableTransitions"] = updateStatusResult.AvailableTransitions
+                }
+            }),
+            TicketUpdateStatus.ConcurrentModification => Conflict(new ProblemDetails
+            {
+                Title = "Concurrent modification",
+                Detail = "The ticket was modified by another process. Please refresh and try again.",
+                Status = StatusCodes.Status409Conflict
+            }),
+
+            _ => throw new InvalidOperationException($"Unexpected status: {updateStatusResult.Status}")
+        };
+    }
+}

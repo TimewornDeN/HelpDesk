@@ -1,0 +1,118 @@
+﻿using HelpDesk.API.Common;
+using HelpDesk.API.Features.Tickets.Contracts;
+using HelpDesk.API.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using System.Linq.Expressions;
+
+namespace HelpDesk.API.Features.Tickets;
+
+public class TicketService(HelpDeskDbContext context) : ITicketService
+{
+    private readonly HelpDeskDbContext _context = context;
+
+    private static readonly Expression<Func<Ticket, ReturnTicketDto>> MapToReturnTicketDtoExpression = t => new()
+    {
+        Id = t.Id,
+        Title = t.Title,
+        Description = t.Description,
+        ReporterEmail = t.ReporterEmail,
+        Priority = t.Priority,
+        Status = t.Status,
+        CreatedAt = t.CreatedAt,
+        UpdatedAt = t.UpdatedAt
+    };
+
+    private static readonly Func<Ticket, ReturnTicketDto> MapToReturnTicketDto = MapToReturnTicketDtoExpression.Compile();
+
+    public Task<ReturnTicketDto?> GetTicketByIdAsync(Guid id, CancellationToken cancellationToken)
+    {
+        return _context.Tickets
+            .AsNoTracking()
+            .Where(t => t.Id == id)
+            .Select(MapToReturnTicketDtoExpression)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<ReturnTicketDto> CreateTicketAsync(CreateTicketDto createTicketDto, CancellationToken cancellationToken)
+    {
+        DateTime utcNow = DateTime.UtcNow;
+
+        Ticket createdTicket = _context.Tickets.Add(new Ticket
+        {
+            Id = Guid.CreateVersion7(),
+            Title = createTicketDto.Title,
+            Description = createTicketDto.Description,
+            ReporterEmail = createTicketDto.ReporterEmail,
+            Priority = createTicketDto.Priority!.Value,
+            Status = TicketStatus.Open,
+            CreatedAt = utcNow,
+            UpdatedAt = utcNow
+        }).Entity;
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return MapToReturnTicketDto(createdTicket);
+    }
+
+    public async Task<Paginator<ReturnTicketDto>> GetAllTicketsAsync(TicketQuery query, CancellationToken cancellationToken)
+    {
+        IQueryable<Ticket> ticketsQuery = _context.Tickets.AsNoTracking();
+
+        if (query.Status.HasValue)
+        {
+            ticketsQuery = ticketsQuery.Where(t => t.Status == query.Status.Value);
+        }
+
+        if (query.Priority.HasValue)
+        {
+            ticketsQuery = ticketsQuery.Where(t => t.Priority == query.Priority.Value);
+        }
+
+        ticketsQuery = ticketsQuery.OrderByDescending(t => t.CreatedAt).ThenBy(t => t.Id);
+
+        int totalCount = await ticketsQuery.CountAsync(cancellationToken);
+
+        return new Paginator<ReturnTicketDto>
+        {
+            Page = query.Page,
+            PageSize = query.PageSize,
+            TotalCount = totalCount,
+            Items = await ticketsQuery
+                .Select(MapToReturnTicketDtoExpression)
+                .Skip((query.Page - 1) * query.PageSize)
+                .Take(query.PageSize)
+                .ToListAsync(cancellationToken)
+        };
+    }
+
+    public async Task<UpdateTicketStatusResult> UpdateTicketStatusAsync(Guid id, UpdateTicketStatusDto updateTicketStatusDto, CancellationToken cancellationToken)
+    {
+        Ticket? ticket = await _context.Tickets.FindAsync([id], cancellationToken);
+
+        if (ticket is null)
+        {
+            return UpdateTicketStatusResult.NotFound();
+        }
+
+        IReadOnlySet<TicketStatus> validTransitions = TicketStatusTransitions.GetValidStatusTransitions(ticket.Status);
+        TicketStatus newStatus = updateTicketStatusDto.Status
+            ?? throw new InvalidOperationException("Ticket status cannot be null.");
+
+        if (!validTransitions.Contains(newStatus))
+        {
+            return UpdateTicketStatusResult.InvalidTransition(validTransitions);
+        }
+
+        ticket.Status = newStatus;
+        ticket.UpdatedAt = DateTime.UtcNow;
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+            return UpdateTicketStatusResult.Success(MapToReturnTicketDto(ticket));
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return UpdateTicketStatusResult.Conflict();
+        }
+    }
+}
