@@ -1,0 +1,4 @@
+name: HelpDesk
+variables:
+  - name: baseUrl
+    value: https://localhost:7291

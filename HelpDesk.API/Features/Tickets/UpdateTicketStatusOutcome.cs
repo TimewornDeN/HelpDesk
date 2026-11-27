@@ -1,6 +1,6 @@
 ﻿namespace HelpDesk.API.Features.Tickets;
 
-public enum TicketUpdateStatus
+public enum UpdateTicketStatusOutcome
 {
     StatusSuccessfullyUpdated,
     TicketNotFound,

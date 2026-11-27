@@ -68,37 +68,39 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<ReturnTicketDto>> UpdateTicketStatus(
-        Guid id, [FromBody] UpdateTicketStatusDto updateTicketStatusDto, IValidator<UpdateTicketStatusDto> validator, CancellationToken cancellationToken)
+        Guid id, [FromBody] UpdateTicketStatusDto updateTicketStatusDto,
+        IValidator<UpdateTicketStatusDto> validator, CancellationToken cancellationToken)
     {
         ValidationResult validationResult = await validator.ValidateAsync(updateTicketStatusDto, cancellationToken);
 
         if (!validationResult.IsValid)
             return ValidationInvalidResult(validationResult);
 
-        UpdateTicketStatusResult updateStatusResult = await _ticketService.UpdateTicketStatusAsync(id, updateTicketStatusDto, cancellationToken);
+        UpdateTicketStatusResult updateStatusResult = await _ticketService.UpdateTicketStatusAsync(
+            id, updateTicketStatusDto.Status!.Value, cancellationToken);
 
-        return updateStatusResult.Status switch
+        return updateStatusResult.Outcome switch
         {
-            TicketUpdateStatus.StatusSuccessfullyUpdated => updateStatusResult.Ticket!,
-            TicketUpdateStatus.TicketNotFound => NotFound(),
-            TicketUpdateStatus.InvalidStatusTransition => Conflict(new ProblemDetails
+            UpdateTicketStatusOutcome.StatusSuccessfullyUpdated => updateStatusResult.Ticket!,
+            UpdateTicketStatusOutcome.TicketNotFound => NotFound(),
+            UpdateTicketStatusOutcome.InvalidStatusTransition => Conflict(new ProblemDetails
             {
                 Title = "Invalid status transition",
-                Detail = $"Cannot change status from '{updateTicketStatusDto.Status}' to '{updateStatusResult.Status}'",
+                Detail = $"Cannot change status from '{updateStatusResult.From}' to '{updateStatusResult.To}'",
                 Status = StatusCodes.Status409Conflict,
                 Extensions =
                 {
                     ["availableTransitions"] = updateStatusResult.AvailableTransitions
                 }
             }),
-            TicketUpdateStatus.ConcurrentModification => Conflict(new ProblemDetails
+            UpdateTicketStatusOutcome.ConcurrentModification => Conflict(new ProblemDetails
             {
                 Title = "Concurrent modification",
                 Detail = "The ticket was modified by another process. Please refresh and try again.",
                 Status = StatusCodes.Status409Conflict
             }),
 
-            _ => throw new InvalidOperationException($"Unexpected status: {updateStatusResult.Status}")
+            _ => throw new InvalidOperationException($"Unexpected status: {updateStatusResult.Outcome}")
         };
     }
 }

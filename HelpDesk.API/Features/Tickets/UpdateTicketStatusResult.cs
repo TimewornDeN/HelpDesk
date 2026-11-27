@@ -4,43 +4,40 @@ namespace HelpDesk.API.Features.Tickets;
 
 public class UpdateTicketStatusResult
 {
-    public TicketUpdateStatus Status { get; init; }
+    public UpdateTicketStatusOutcome Outcome { get; init; }
 
     public ReturnTicketDto? Ticket { get; init; }
 
+    public TicketStatus? From { get; init; }
+
+    public TicketStatus? To { get; init; }
+
     public IReadOnlySet<TicketStatus>? AvailableTransitions { get; init; }
 
-    public static UpdateTicketStatusResult Success(ReturnTicketDto ticket)
-    {
-        return new UpdateTicketStatusResult
-        {
-            Status = TicketUpdateStatus.StatusSuccessfullyUpdated,
-            Ticket = ticket
-        };
-    }
+    private UpdateTicketStatusResult() { }
 
-    public static UpdateTicketStatusResult NotFound()
+    public static UpdateTicketStatusResult Success(ReturnTicketDto ticket) => new()
     {
-        return new UpdateTicketStatusResult
-        {
-            Status = TicketUpdateStatus.TicketNotFound
-        };
-    }
+        Outcome = UpdateTicketStatusOutcome.StatusSuccessfullyUpdated,
+        Ticket = ticket
+    };
 
-    public static UpdateTicketStatusResult InvalidTransition(IReadOnlySet<TicketStatus> allowed)
+    public static UpdateTicketStatusResult NotFound() => new()
     {
-        return new UpdateTicketStatusResult
-        {
-            Status = TicketUpdateStatus.InvalidStatusTransition,
-            AvailableTransitions = allowed
-        };
-    }
+        Outcome = UpdateTicketStatusOutcome.TicketNotFound
+    };
 
-    public static UpdateTicketStatusResult Conflict()
+    public static UpdateTicketStatusResult InvalidTransition(
+        TicketStatus from, TicketStatus to, IReadOnlySet<TicketStatus> allowed) => new()
     {
-        return new UpdateTicketStatusResult
-        {
-            Status = TicketUpdateStatus.ConcurrentModification
-        };
-    }
+        Outcome = UpdateTicketStatusOutcome.InvalidStatusTransition,
+        From = from,
+        To = to,
+        AvailableTransitions = allowed
+    };
+
+    public static UpdateTicketStatusResult ConcurrentModification() => new()
+    {
+        Outcome = UpdateTicketStatusOutcome.ConcurrentModification
+    };
 }

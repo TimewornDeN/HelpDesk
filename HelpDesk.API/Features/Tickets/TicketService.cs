@@ -85,7 +85,7 @@ public class TicketService(HelpDeskDbContext context) : ITicketService
         };
     }
 
-    public async Task<UpdateTicketStatusResult> UpdateTicketStatusAsync(Guid id, UpdateTicketStatusDto updateTicketStatusDto, CancellationToken cancellationToken)
+    public async Task<UpdateTicketStatusResult> UpdateTicketStatusAsync(Guid id, TicketStatus status, CancellationToken cancellationToken)
     {
         Ticket? ticket = await _context.Tickets.FindAsync([id], cancellationToken);
 
@@ -95,15 +95,13 @@ public class TicketService(HelpDeskDbContext context) : ITicketService
         }
 
         IReadOnlySet<TicketStatus> validTransitions = TicketStatusTransitions.GetValidStatusTransitions(ticket.Status);
-        TicketStatus newStatus = updateTicketStatusDto.Status
-            ?? throw new InvalidOperationException("Ticket status cannot be null.");
 
-        if (!validTransitions.Contains(newStatus))
+        if (!validTransitions.Contains(status))
         {
-            return UpdateTicketStatusResult.InvalidTransition(validTransitions);
+            return UpdateTicketStatusResult.InvalidTransition(ticket.Status, status, validTransitions);
         }
 
-        ticket.Status = newStatus;
+        ticket.Status = status;
         ticket.UpdatedAt = DateTime.UtcNow;
         try
         {
@@ -112,7 +110,7 @@ public class TicketService(HelpDeskDbContext context) : ITicketService
         }
         catch (DbUpdateConcurrencyException)
         {
-            return UpdateTicketStatusResult.Conflict();
+            return UpdateTicketStatusResult.ConcurrentModification();
         }
     }
 }

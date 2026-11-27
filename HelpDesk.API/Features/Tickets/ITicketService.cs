@@ -11,5 +11,5 @@ public interface ITicketService
 
     Task<Paginator<ReturnTicketDto>> GetAllTicketsAsync(TicketQuery query, CancellationToken cancellationToken);
 
-    Task<UpdateTicketStatusResult> UpdateTicketStatusAsync(Guid id, UpdateTicketStatusDto updateTicketStatusDto, CancellationToken cancellationToken);
+    Task<UpdateTicketStatusResult> UpdateTicketStatusAsync(Guid id, TicketStatus status, CancellationToken cancellationToken);
 }

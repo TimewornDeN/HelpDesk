@@ -1,0 +1,37 @@
+info:
+  name: GetAllTickets
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/tickets?page=1&pagesize=10&status=open&priority=low"
+  params:
+    - name: page
+      value: "1"
+      type: query
+    - name: pagesize
+      value: "10"
+      type: query
+    - name: status
+      value: open
+      type: query
+    - name: priority
+      value: low
+      type: query
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("returns 200 with all tickets", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
