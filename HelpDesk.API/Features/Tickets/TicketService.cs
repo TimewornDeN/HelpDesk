@@ -6,9 +6,10 @@ using System.Linq.Expressions;
 
 namespace HelpDesk.API.Features.Tickets;
 
-public class TicketService(HelpDeskDbContext context) : ITicketService
+public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider) : ITicketService
 {
     private readonly HelpDeskDbContext _context = context;
+    private readonly TimeProvider _timeProvider = timeProvider;
 
     private static readonly Expression<Func<Ticket, ReturnTicketDto>> MapToReturnTicketDtoExpression = t => new()
     {
@@ -35,7 +36,7 @@ public class TicketService(HelpDeskDbContext context) : ITicketService
 
     public async Task<ReturnTicketDto> CreateTicketAsync(CreateTicketDto createTicketDto, CancellationToken cancellationToken)
     {
-        DateTime utcNow = DateTime.UtcNow;
+        DateTimeOffset utcNow = _timeProvider.GetUtcNow();
 
         Ticket createdTicket = _context.Tickets.Add(new Ticket
         {

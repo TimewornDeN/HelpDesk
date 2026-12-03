@@ -1,4 +1,5 @@
 using FluentValidation;
+using HelpDesk.API.Common;
 using HelpDesk.API.Features.Tickets;
 using HelpDesk.API.Features.Tickets.Contracts;
 using HelpDesk.API.Features.Tickets.Validators;
@@ -24,9 +25,13 @@ builder.Services.AddControllers()
 
 builder.Services.AddScoped<ITicketService, TicketService>();
 
+builder.Services.AddSingleton<TimeProvider>();
 builder.Services.AddSingleton<IValidator<CreateTicketDto>, CreateTicketValidator>();
 builder.Services.AddSingleton<IValidator<TicketQuery>, TicketQueryValidator>();
 builder.Services.AddSingleton<IValidator<UpdateTicketStatusDto>, UpdateTicketStatusValidator>();
+
+builder.Services.AddTransient<StringEnumModelBinder<TicketStatus>>();
+builder.Services.AddTransient<StringEnumModelBinder<TicketPriority>>();
 
 var app = builder.Build();
 app.UseExceptionHandler();
