@@ -2,3 +2,7 @@ name: HelpDesk
 variables:
   - name: baseUrl
     value: https://localhost:7291
+    description: ""
+  - name: ticketId
+    value: 01a26738-2e6a-7390-ba09-35cfa8fa9e58
+    description: ""

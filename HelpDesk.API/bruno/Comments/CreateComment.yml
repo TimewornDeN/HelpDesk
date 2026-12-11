@@ -1,0 +1,27 @@
+info:
+  name: CreateComment
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/tickets/{{ticketId}}/comments"
+  body:
+    type: json
+    data: '{ "author": "Test", "text": "Hello" }'
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("returns 201 with created comment", function () {
+          expect(res.getStatus()).to.equal(201);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

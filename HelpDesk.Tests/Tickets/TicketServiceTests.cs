@@ -7,7 +7,8 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace HelpDesk.Tests.Tickets;
 
-public class TicketServiceTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>, IAsyncLifetime
+[Collection("Postgres")]
+public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
 {
     private readonly PostgresFixture _fixture = fixture;
     private readonly FakeTimeProvider _timeProvider = new();
@@ -80,6 +81,7 @@ public class TicketServiceTests(PostgresFixture fixture) : IClassFixture<Postgre
         returnedTicket.Status.Should().Be(createdTicket.Status);
         returnedTicket.CreatedAt.Should().Be(createdTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().Be(createdTicket.UpdatedAt);
+        returnedTicket.Comments.Should().BeEmpty();
     }
 
     [Fact]
@@ -127,6 +129,8 @@ public class TicketServiceTests(PostgresFixture fixture) : IClassFixture<Postgre
             Priority = TicketPriority.Low
         });
 
+        _timeProvider.Advance(TimeSpan.FromMinutes(5));
+
         var ticket2 = await CreateTicketAsync(new CreateTicketDto
         {
             Title = "Ticket 2",
@@ -156,6 +160,8 @@ public class TicketServiceTests(PostgresFixture fixture) : IClassFixture<Postgre
             ReporterEmail = "test1@example.com",
             Priority = TicketPriority.Low
         });
+
+        _timeProvider.Advance(TimeSpan.FromMinutes(5));
 
         var ticket2 = await CreateTicketAsync(new CreateTicketDto
         {
@@ -215,6 +221,7 @@ public class TicketServiceTests(PostgresFixture fixture) : IClassFixture<Postgre
         returnedTicket.Should().NotBeNull();
         returnedTicket.Status.Should().Be(to);
         returnedTicket.UpdatedAt.Should().BeAfter(returnedTicket.CreatedAt);
+        returnedTicket.UpdatedAt.Should().BeExactly(createdTicket.CreatedAt + TimeSpan.FromMinutes(5));
     }
 
     [Fact]
@@ -274,6 +281,31 @@ public class TicketServiceTests(PostgresFixture fixture) : IClassFixture<Postgre
         returnedTicket.Should().NotBeNull();
         returnedTicket.Status.Should().Be(from);
         returnedTicket.UpdatedAt.Should().BeExactly(createdTicket.CreatedAt);
+    }
+
+    [Fact]
+    public async Task UpdateTicketStatusAsync_ShouldReturnConcurrentModification_WhenTicketWasChangedByAnotherContext()
+    {
+        // Arrange
+        ReturnTicketDto created = await CreateTicketAsync(CreateValidTicketDto());
+
+        await using var staleContext = _fixture.CreateContext();
+        await staleContext.Tickets.FindAsync([created.Id], TestContext.Current.CancellationToken);
+
+        await using (var otherContext = _fixture.CreateContext())
+        {
+            Ticket? other = await otherContext.Tickets.FindAsync([created.Id], TestContext.Current.CancellationToken);
+            other!.Priority = TicketPriority.High;
+            await otherContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        // Act
+        var service = new TicketService(staleContext, _timeProvider);
+        var result = await service.UpdateTicketStatusAsync(
+            created.Id, TicketStatus.InProgress, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Outcome.Should().Be(UpdateTicketStatusOutcome.ConcurrentModification);
     }
     #endregion
 }

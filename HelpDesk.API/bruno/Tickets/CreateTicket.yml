@@ -1,0 +1,33 @@
+info:
+  name: CreateTicket
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/tickets/"
+  body:
+    type: json
+    data: |-
+      {
+        "title": "Test Title",
+        "description": "Test Description",
+        "reporterEmail": "testexmaple@example.com",
+        "priority": "Medium"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("returns 201 with created ticket", function () {
+          expect(res.getStatus()).to.equal(201);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

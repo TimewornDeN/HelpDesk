@@ -9,21 +9,17 @@ using Microsoft.Extensions.Time.Testing;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace HelpDesk.Tests.Tickets;
 
-public class TicketsControllerTests : IClassFixture<PostgresFixture>, IAsyncLifetime
+[Collection("Postgres")]
+public class TicketsControllerTests : IAsyncLifetime
 {
     private readonly PostgresFixture _postgresFixture;
     private readonly CustomWebApplicationFactory _factory;
     private readonly HttpClient _client;
     private FakeTimeProvider FakeTimeProvider => _factory.FakeTimeProvider;
-    private static readonly JsonSerializerOptions JsonOptions =
-        new(JsonSerializerDefaults.Web)
-        {
-            Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
-        };
+    private static readonly JsonSerializerOptions JsonOptions = CustomJsonSerializerOptions.JsonOptions;
 
     public TicketsControllerTests(PostgresFixture postgresFixture)
     {
@@ -40,65 +36,70 @@ public class TicketsControllerTests : IClassFixture<PostgresFixture>, IAsyncLife
         await _postgresFixture.ResetDatabaseAsync();
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        return ValueTask.CompletedTask;
+        await _factory.DisposeAsync();
     }
 
-    public static TheoryData<string, string, string, string> InvalidTickets =>
-    [
+    #region Supporting Data
+    public static TheoryData<string, string, string, string> InvalidTickets => new()
+    {
         // Invalid title | Empty string
-        new(string.Empty, "This is a test ticket.", "example@example.com", "Medium"),
+        { string.Empty, "This is a test ticket.", "example@example.com", "Medium" },
 
         // Invalid title | Less than 5 characters
-        new(new string('A', 4), "This is a test ticket.", "example@example.com", "Medium"),
+        { new string('A', 4), "This is a test ticket.", "example@example.com", "Medium" },
 
         // Invalid title | More than 100 characters
-        new(new string('A', 101), "This is a test ticket.", "example@example.com", "Medium"),
+        { new string('A', 101), "This is a test ticket.", "example@example.com", "Medium" },
 
         // Invalid description | Empty string
-        new("Test Ticket", string.Empty, "example@example.com", "Medium"),
+        { "Test Ticket", string.Empty, "example@example.com", "Medium" },
 
         // Invalid description | More than 2000 characters
-        new("Test Ticket", new string('A', 2001), "example@example.com", "Medium"),
+        { "Test Ticket", new string('A', 2001), "example@example.com", "Medium" },
 
         // Invalid email | Empty string
-        new("Test Ticket", "This is a test ticket.", string.Empty, "Medium"),
+        { "Test Ticket", "This is a test ticket.", string.Empty, "Medium" },
 
         // Invalid email | More than 254 characters
-        new("Test Ticket", "This is a test ticket.", new string('A', 243) + "@example.com", "Medium"),
+        { "Test Ticket", "This is a test ticket.", new string('A', 243) + "@example.com", "Medium" },
 
         // Invalid Priority | Not a valid enum value
-        new("Test Ticket", "This is a test ticket.", "example@example.com", "InvalidPriority"),
-        new("Test Ticket", "This is a test ticket.", "example@example.com", "999"),
-        new("Test Ticket", "This is a test ticket.", "example@example.com", "1"),
-        new("Test Ticket", "This is a test ticket.", "example@example.com", string.Empty),
-    ];
+        { "Test Ticket", "This is a test ticket.", "example@example.com", "InvalidPriority" },
+        { "Test Ticket", "This is a test ticket.", "example@example.com", "Low,High" },
+        { "Test Ticket", "This is a test ticket.", "example@example.com", "999" },
+        { "Test Ticket", "This is a test ticket.", "example@example.com", "1" },
+        { "Test Ticket", "This is a test ticket.", "example@example.com", string.Empty },
+    };
 
-    public static TheoryData<int, int, string, string> InvalidQuery =>
-    [
+    public static TheoryData<int, int, string, string> InvalidQuery => new()
+    {
         // Invalid Page | Page less than 1
-        new(0, 10, string.Empty, string.Empty),
+        { 0, 10, string.Empty, string.Empty },
 
         // Invalid Page | Page greater than 1000
-        new(1001, 10, string.Empty, string.Empty),
+        { 1001, 10, string.Empty, string.Empty },
 
         // Invalid PageSize | PageSize less than 1
-        new(1, 0, string.Empty, string.Empty),
+        { 1, 0, string.Empty, string.Empty },
 
         // Invalid PageSize | More than 100
-        new(1, 101, string.Empty, string.Empty),
+        { 1, 101, string.Empty, string.Empty },
 
         // Invalid Status | Not a valid enum value
-        new(1, 10, "InvalidStatus", "Medium"),
-        new(1, 10, "999", "Medium"),
-        new(1, 10, "1", "Medium"),
+        { 1, 10, "InvalidStatus", "Medium" },
+        { 1, 10, "Open,InProgress", "Medium" },
+        { 1, 10, "999", "Medium" },
+        { 1, 10, "1", "Medium" },
 
         // Invalid Priority | Not a valid enum value
-        new(1, 10, "Open", "InvalidPriority"),
-        new(1, 10, "Open", "999"),
-        new(1, 10, "Open", "1")
-    ];
+        { 1, 10, "Open", "InvalidPriority" },
+        { 1, 10, "Open", "Low,High" },
+        { 1, 10, "Open", "999" },
+        { 1, 10, "Open", "1" }
+    };
+    #endregion
 
     #region Supporting Methods
     private static CreateTicketDto CreateValidTicketDto() => new()
@@ -109,25 +110,25 @@ public class TicketsControllerTests : IClassFixture<PostgresFixture>, IAsyncLife
         Priority = TicketPriority.Medium
     };
 
-    private static async Task<T?> ReadFromJsonAsync<T>(HttpResponseMessage response)
-        => await response.Content.ReadFromJsonAsync<T>(JsonOptions, TestContext.Current.CancellationToken);
+    private static Task<T?> ReadFromJsonAsync<T>(HttpResponseMessage response)
+        => response.Content.ReadFromJsonAsync<T>(JsonOptions, TestContext.Current.CancellationToken);
 
-    private async Task<HttpResponseMessage> RequestToGetTicketById(Guid id)
-        => await _client.GetAsync($"/api/tickets/{id}", TestContext.Current.CancellationToken);
+    private Task<HttpResponseMessage> RequestToGetTicketById(Guid id)
+        => _client.GetAsync($"/api/tickets/{id}", TestContext.Current.CancellationToken);
 
-    private async Task<HttpResponseMessage> RequestToCreateTicket(CreateTicketDto createTicketDto)
-        => await _client.PostAsJsonAsync("/api/tickets", createTicketDto, JsonOptions, TestContext.Current.CancellationToken);
+    private Task<HttpResponseMessage> RequestToCreateTicket(CreateTicketDto createTicketDto)
+        => _client.PostAsJsonAsync("/api/tickets", createTicketDto, JsonOptions, TestContext.Current.CancellationToken);
 
-    private async Task<HttpResponseMessage> RequestToGetAllTickets(TicketQuery query)
-        => await _client.GetAsync(
+    private Task<HttpResponseMessage> RequestToGetAllTickets(TicketQuery query)
+        => _client.GetAsync(
             $"/api/tickets?Page={query.Page}&" +
             $"PageSize={query.PageSize}&" +
             $"Status={query.Status}&" +
             $"Priority={query.Priority}",
             TestContext.Current.CancellationToken);
 
-    private async Task<HttpResponseMessage> RequestToUpdateTicketStatus(Guid id, TicketStatus newStatus)
-        => await _client.PatchAsJsonAsync(
+    private Task<HttpResponseMessage> RequestToUpdateTicketStatus(Guid id, TicketStatus newStatus)
+        => _client.PatchAsJsonAsync(
             $"/api/tickets/{id}/status",
             new UpdateTicketStatusDto { Status = newStatus },
             JsonOptions,
@@ -160,6 +161,7 @@ public class TicketsControllerTests : IClassFixture<PostgresFixture>, IAsyncLife
         retrievedTicket.Status.Should().Be(createdTicket.Status);
         retrievedTicket.CreatedAt.Should().BeExactly(createdTicket.CreatedAt);
         retrievedTicket.UpdatedAt.Should().BeExactly(createdTicket.UpdatedAt);
+        retrievedTicket.Comments.Should().BeEmpty();
     }
 
     [Fact]
@@ -257,6 +259,8 @@ public class TicketsControllerTests : IClassFixture<PostgresFixture>, IAsyncLife
             Priority = TicketPriority.Low
         });
 
+        FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
+
         using HttpResponseMessage createTicketResponse2 = await RequestToCreateTicket(new CreateTicketDto
         {
             Title = "Ticket 2",
@@ -299,6 +303,8 @@ public class TicketsControllerTests : IClassFixture<PostgresFixture>, IAsyncLife
             Priority = TicketPriority.Low
         });
 
+        FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
+
         using HttpResponseMessage createTicketResponse2 = await RequestToCreateTicket(new CreateTicketDto
         {
             Title = "Ticket 2",
@@ -307,31 +313,101 @@ public class TicketsControllerTests : IClassFixture<PostgresFixture>, IAsyncLife
             Priority = TicketPriority.High
         });
 
+        FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
+
+        using HttpResponseMessage createTicketResponse3 = await RequestToCreateTicket(new CreateTicketDto
+        {
+            Title = "Ticket 3",
+            Description = "Description 3",
+            ReporterEmail = "test3@example.com",
+            Priority = TicketPriority.High
+        });
+
+        FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
+
+        using HttpResponseMessage createTicketResponse4 = await RequestToCreateTicket(new CreateTicketDto
+        {
+            Title = "Ticket 4",
+            Description = "Description 4",
+            ReporterEmail = "test4@example.com",
+            Priority = TicketPriority.High
+        });
+
         createTicketResponse1.StatusCode.Should().Be(HttpStatusCode.Created);
         createTicketResponse2.StatusCode.Should().Be(HttpStatusCode.Created);
+        createTicketResponse3.StatusCode.Should().Be(HttpStatusCode.Created);
+        createTicketResponse4.StatusCode.Should().Be(HttpStatusCode.Created);
 
         ReturnTicketDto? createdTicket1 = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse1);
         ReturnTicketDto? createdTicket2 = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse2);
+        ReturnTicketDto? createdTicket3 = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse3);
+        ReturnTicketDto? createdTicket4 = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse4);
 
         createdTicket1.Should().NotBeNull();
         createdTicket2.Should().NotBeNull();
+        createdTicket3.Should().NotBeNull();
+        createdTicket4.Should().NotBeNull();
 
-        // Act
-        using HttpResponseMessage getAllTicketsResponse = await RequestToGetAllTickets(new TicketQuery
+        await using var arrangeContext = _postgresFixture.CreateContext();
+        Ticket? ticket4 = await arrangeContext.Tickets.FindAsync([createdTicket4.Id], TestContext.Current.CancellationToken);
+        ticket4.Should().NotBeNull();
+        ticket4.Status = TicketStatus.Closed;
+        await arrangeContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var ticketQuery = new TicketQuery
         {
-            Page = 1,
-            PageSize = 10,
+            Page = 2,
+            PageSize = 1,
             Status = TicketStatus.Open,
             Priority = TicketPriority.High
-        });
+        };
+
+        // Act
+        using HttpResponseMessage getAllTicketsResponse = await RequestToGetAllTickets(ticketQuery);
         getAllTicketsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         Paginator<ReturnTicketDto>? filteredTickets = await ReadFromJsonAsync<Paginator<ReturnTicketDto>>(getAllTicketsResponse);
 
         // Assert
         filteredTickets.Should().NotBeNull();
-        filteredTickets.TotalCount.Should().Be(1);
+        filteredTickets.Page.Should().Be(ticketQuery.Page);
+        filteredTickets.PageSize.Should().Be(ticketQuery.PageSize);
+        filteredTickets.TotalCount.Should().Be(2);
         filteredTickets.Items.Count.Should().Be(1);
         filteredTickets.Items.Should().ContainEquivalentOf(createdTicket2);
+    }
+
+    [Theory]
+    [InlineData(null, null, null, null)]
+    [InlineData(1, null, null, null)]
+    [InlineData(1000, null, null, null)]
+    [InlineData(null, 1, null, null)]
+    [InlineData(null, 100, null, null)]
+    [InlineData(null, null, TicketStatus.Open, null)]
+    [InlineData(null, null, null, TicketPriority.High)]
+    [InlineData(1000, 100, null, null)]
+    [InlineData(null, 100, TicketStatus.Resolved, null)]
+    [InlineData(null, null, TicketStatus.InProgress, TicketPriority.Critical)]
+    [InlineData(1000, 100, TicketStatus.Closed, null)]
+    [InlineData(null, 100, TicketStatus.Open, TicketPriority.Low)]
+    [InlineData(1000, 100, TicketStatus.Resolved, TicketPriority.Medium)]
+    public async Task GetAllTicketsAsync_ShouldReturnOk_WhenQueryIsValid(
+        int? page, int? pageSize, TicketStatus? status, TicketPriority? priority) 
+    {
+        // Arrange
+        string requestUrl = $"/api/tickets?";
+
+        if (page is not null) requestUrl += $"Page={page}&";
+        if (pageSize is not null) requestUrl += $"PageSize={pageSize}&";
+        if (status is not null) requestUrl += $"Status={status}&";
+        if (priority is not null) requestUrl += $"Priority={priority}&";
+
+        // Act
+        using HttpResponseMessage getAllTicketsResponse = await _client.GetAsync(
+            requestUrl,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        getAllTicketsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Theory]
@@ -380,6 +456,7 @@ public class TicketsControllerTests : IClassFixture<PostgresFixture>, IAsyncLife
         updatedTicketStatus.Should().NotBeNull();
         updatedTicketStatus.Status.Should().Be(to);
         updatedTicketStatus.UpdatedAt.Should().BeAfter(updatedTicketStatus.CreatedAt);
+        updatedTicketStatus.UpdatedAt.Should().BeExactly(createdTicket.CreatedAt + TimeSpan.FromMinutes(5));
     }
 
     [Fact]
@@ -448,6 +525,7 @@ public class TicketsControllerTests : IClassFixture<PostgresFixture>, IAsyncLife
 
     [Theory]
     [InlineData("InvalidStatus")]
+    [InlineData("Open,InProgress")]
     [InlineData("")]
     public async Task UpdateTicketStatusAsync_ShouldReturnBadRequest_WhenRequestStatusIsInvalid(string status)
     {

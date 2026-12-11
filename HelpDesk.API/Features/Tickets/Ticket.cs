@@ -1,4 +1,6 @@
-﻿namespace HelpDesk.API.Features.Tickets;
+﻿using HelpDesk.API.Features.Comments;
+
+namespace HelpDesk.API.Features.Tickets;
 
 public class Ticket
 {
@@ -17,6 +19,9 @@ public class Ticket
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
+
+
+    public ICollection<Comment> Comments { get; set; } = [];
 
 
     public uint Version { get; set; }

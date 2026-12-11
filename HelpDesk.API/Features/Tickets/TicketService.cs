@@ -1,4 +1,5 @@
 ﻿using HelpDesk.API.Common;
+using HelpDesk.API.Features.Comments.Contracts;
 using HelpDesk.API.Features.Tickets.Contracts;
 using HelpDesk.API.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,15 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
         Priority = t.Priority,
         Status = t.Status,
         CreatedAt = t.CreatedAt,
-        UpdatedAt = t.UpdatedAt
+        UpdatedAt = t.UpdatedAt,
+        Comments = t.Comments.Select(c => new ReturnCommentDto
+        {
+            Id = c.Id,
+            TicketId = c.TicketId,
+            Author = c.Author,
+            Text = c.Text,
+            CreatedAt = c.CreatedAt
+        }).ToList()
     };
 
     private static readonly Func<Ticket, ReturnTicketDto> MapToReturnTicketDto = MapToReturnTicketDtoExpression.Compile();
@@ -103,7 +112,7 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
         }
 
         ticket.Status = status;
-        ticket.UpdatedAt = DateTime.UtcNow;
+        ticket.UpdatedAt = _timeProvider.GetUtcNow();
         try
         {
             await _context.SaveChangesAsync(cancellationToken);

@@ -9,7 +9,7 @@ public class UpdateTicketStatusValidator : AbstractValidator<UpdateTicketStatusD
     {
         RuleFor(x => x.Status)
             .NotNull()
-            .WithMessage("Outcome is required.")
+            .WithMessage("Status is required.")
             .IsInEnum()
             .WithMessage("Invalid status value.");
     }   

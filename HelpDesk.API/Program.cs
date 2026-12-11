@@ -1,11 +1,13 @@
 using FluentValidation;
 using HelpDesk.API.Common;
+using HelpDesk.API.Features.Comments;
+using HelpDesk.API.Features.Comments.Contracts;
+using HelpDesk.API.Features.Comments.Validators;
 using HelpDesk.API.Features.Tickets;
 using HelpDesk.API.Features.Tickets.Contracts;
 using HelpDesk.API.Features.Tickets.Validators;
 using HelpDesk.API.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -20,15 +22,21 @@ builder.Services.AddProblemDetails();
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
-        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
+        options.JsonSerializerOptions.Converters.Add(new StrictStringEnumConverter<TicketStatus>());
+        options.JsonSerializerOptions.Converters.Add(new StrictStringEnumConverter<TicketPriority>());
     });
 
-builder.Services.AddScoped<ITicketService, TicketService>();
+builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 
-builder.Services.AddSingleton<TimeProvider>();
+builder.Services.AddScoped<ITicketService, TicketService>();
+builder.Services.AddScoped<ICommentService, CommentService>();
+
 builder.Services.AddSingleton<IValidator<CreateTicketDto>, CreateTicketValidator>();
 builder.Services.AddSingleton<IValidator<TicketQuery>, TicketQueryValidator>();
 builder.Services.AddSingleton<IValidator<UpdateTicketStatusDto>, UpdateTicketStatusValidator>();
+
+builder.Services.AddSingleton<IValidator<CreateCommentDto>, CreateCommentValidator>();
+builder.Services.AddSingleton<IValidator<CommentQuery>, CommentQueryValidator>();
 
 builder.Services.AddTransient<StringEnumModelBinder<TicketStatus>>();
 builder.Services.AddTransient<StringEnumModelBinder<TicketPriority>>();

@@ -1,4 +1,6 @@
-﻿namespace HelpDesk.API.Features.Tickets.Contracts;
+﻿using HelpDesk.API.Features.Comments.Contracts;
+
+namespace HelpDesk.API.Features.Tickets.Contracts;
 
 public class ReturnTicketDto
 {
@@ -17,4 +19,6 @@ public class ReturnTicketDto
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
+
+    public ICollection<ReturnCommentDto> Comments { get; set; } = [];
 }

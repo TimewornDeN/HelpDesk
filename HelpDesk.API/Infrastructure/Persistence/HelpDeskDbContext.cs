@@ -1,4 +1,5 @@
-﻿using HelpDesk.API.Features.Tickets;
+﻿using HelpDesk.API.Features.Comments;
+using HelpDesk.API.Features.Tickets;
 using Microsoft.EntityFrameworkCore;
 
 namespace HelpDesk.API.Infrastructure.Persistence
@@ -6,6 +7,8 @@ namespace HelpDesk.API.Infrastructure.Persistence
     public class HelpDeskDbContext(DbContextOptions<HelpDeskDbContext> options) : DbContext(options)
     {
         public DbSet<Ticket> Tickets => Set<Ticket>();
+
+        public DbSet<Comment> Comments => Set<Comment>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
