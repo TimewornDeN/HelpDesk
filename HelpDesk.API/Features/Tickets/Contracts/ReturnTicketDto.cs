@@ -1,6 +1,4 @@
-﻿using HelpDesk.API.Features.Comments.Contracts;
-
-namespace HelpDesk.API.Features.Tickets.Contracts;
+﻿namespace HelpDesk.API.Features.Tickets.Contracts;
 
 public class ReturnTicketDto
 {
@@ -20,5 +18,5 @@ public class ReturnTicketDto
 
     public DateTimeOffset UpdatedAt { get; set; }
 
-    public ICollection<ReturnCommentDto> Comments { get; set; } = [];
+    public int CommentsCount { get; set; }
 }

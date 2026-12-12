@@ -81,7 +81,7 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         returnedTicket.Status.Should().Be(createdTicket.Status);
         returnedTicket.CreatedAt.Should().Be(createdTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().Be(createdTicket.UpdatedAt);
-        returnedTicket.Comments.Should().BeEmpty();
+        returnedTicket.CommentsCount.Should().Be(0);
     }
 
     [Fact]

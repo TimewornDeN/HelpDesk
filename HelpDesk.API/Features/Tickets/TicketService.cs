@@ -22,14 +22,7 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
         Status = t.Status,
         CreatedAt = t.CreatedAt,
         UpdatedAt = t.UpdatedAt,
-        Comments = t.Comments.Select(c => new ReturnCommentDto
-        {
-            Id = c.Id,
-            TicketId = c.TicketId,
-            Author = c.Author,
-            Text = c.Text,
-            CreatedAt = c.CreatedAt
-        }).ToList()
+        CommentsCount = t.Comments.Count
     };
 
     private static readonly Func<Ticket, ReturnTicketDto> MapToReturnTicketDto = MapToReturnTicketDtoExpression.Compile();

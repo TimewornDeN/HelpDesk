@@ -59,14 +59,7 @@ public class CommentServiceTests(PostgresFixture fixture) : IAsyncLifetime
         Status = t.Status,
         CreatedAt = t.CreatedAt,
         UpdatedAt = t.UpdatedAt,
-        Comments = t.Comments.Select(c => new ReturnCommentDto
-        {
-            Id = c.Id,
-            TicketId = c.TicketId,
-            Author = c.Author,
-            Text = c.Text,
-            CreatedAt = c.CreatedAt
-        }).ToList()
+        CommentsCount = t.Comments.Count
     };
 
     private static readonly Func<Ticket, ReturnTicketDto> MapToReturnTicketDto = MapToReturnTicketDtoExpression.Compile();
@@ -125,8 +118,7 @@ public class CommentServiceTests(PostgresFixture fixture) : IAsyncLifetime
         createdComment.Text.Should().Be(createCommentDto.Text);
 
         retrievedTicket.Should().NotBeNull();
-        retrievedTicket.Comments.Should().ContainSingle();
-        retrievedTicket.Comments.Should().ContainEquivalentOf(createdComment);
+        retrievedTicket.CommentsCount.Should().Be(1);
     }
 
     [Fact]

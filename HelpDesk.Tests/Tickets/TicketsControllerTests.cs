@@ -1,5 +1,6 @@
 ﻿using FluentAssertions;
 using HelpDesk.API.Common;
+using HelpDesk.API.Features.Comments.Contracts;
 using HelpDesk.API.Features.Tickets;
 using HelpDesk.API.Features.Tickets.Contracts;
 using HelpDesk.Tests.Customisation;
@@ -133,6 +134,20 @@ public class TicketsControllerTests : IAsyncLifetime
             new UpdateTicketStatusDto { Status = newStatus },
             JsonOptions,
             TestContext.Current.CancellationToken);
+
+    private async Task<ReturnCommentDto> RequestToCreateCommentInTicket(Guid ticketId)
+    {
+        using HttpResponseMessage response = await _client.PostAsJsonAsync($"/api/tickets/{ticketId}/comments", new CreateCommentDto
+        {
+            Author = "Test Author",
+            Text = "Test Text"
+        }, JsonOptions, TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        ReturnCommentDto? comment = await response.Content.ReadFromJsonAsync<ReturnCommentDto>(JsonOptions, TestContext.Current.CancellationToken);
+        comment.Should().NotBeNull();
+        return comment;
+    }
     #endregion
 
     #region GetTicketById Tests
@@ -161,7 +176,39 @@ public class TicketsControllerTests : IAsyncLifetime
         retrievedTicket.Status.Should().Be(createdTicket.Status);
         retrievedTicket.CreatedAt.Should().BeExactly(createdTicket.CreatedAt);
         retrievedTicket.UpdatedAt.Should().BeExactly(createdTicket.UpdatedAt);
-        retrievedTicket.Comments.Should().BeEmpty();
+        retrievedTicket.CommentsCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetTicketById_ShouldReturnTicket_WhenTwoCommentsAdded()
+    {
+        // Arrange
+        using HttpResponseMessage createTicketResponse = await RequestToCreateTicket(CreateValidTicketDto());
+        createTicketResponse.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // Act
+        ReturnTicketDto? createdTicket = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse);
+        createdTicket.Should().NotBeNull();
+
+        _ = await RequestToCreateCommentInTicket(createdTicket.Id);
+        FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
+        _ = await RequestToCreateCommentInTicket(createdTicket.Id);
+
+        using HttpResponseMessage getTicketByIdResponse = await RequestToGetTicketById(createdTicket.Id);
+        ReturnTicketDto? retrievedTicket = await ReadFromJsonAsync<ReturnTicketDto>(getTicketByIdResponse);
+
+        // Assert
+        getTicketByIdResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        retrievedTicket.Should().NotBeNull();
+        retrievedTicket.Id.Should().Be(createdTicket.Id);
+        retrievedTicket.Title.Should().Be(createdTicket.Title);
+        retrievedTicket.Description.Should().Be(createdTicket.Description);
+        retrievedTicket.ReporterEmail.Should().Be(createdTicket.ReporterEmail);
+        retrievedTicket.Priority.Should().Be(createdTicket.Priority);
+        retrievedTicket.Status.Should().Be(createdTicket.Status);
+        retrievedTicket.CreatedAt.Should().BeExactly(createdTicket.CreatedAt);
+        retrievedTicket.UpdatedAt.Should().BeExactly(createdTicket.UpdatedAt);
+        retrievedTicket.CommentsCount.Should().Be(2);
     }
 
     [Fact]
@@ -391,7 +438,7 @@ public class TicketsControllerTests : IAsyncLifetime
     [InlineData(null, 100, TicketStatus.Open, TicketPriority.Low)]
     [InlineData(1000, 100, TicketStatus.Resolved, TicketPriority.Medium)]
     public async Task GetAllTicketsAsync_ShouldReturnOk_WhenQueryIsValid(
-        int? page, int? pageSize, TicketStatus? status, TicketPriority? priority) 
+        int? page, int? pageSize, TicketStatus? status, TicketPriority? priority)
     {
         // Arrange
         string requestUrl = $"/api/tickets?";
