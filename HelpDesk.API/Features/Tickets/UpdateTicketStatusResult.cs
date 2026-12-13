@@ -16,18 +16,18 @@ public class UpdateTicketStatusResult
 
     private UpdateTicketStatusResult() { }
 
-    public static UpdateTicketStatusResult Success(ReturnTicketDto ticket) => new()
+    public static UpdateTicketStatusResult StatusSuccessfullyUpdated(ReturnTicketDto ticket) => new()
     {
         Outcome = UpdateTicketStatusOutcome.StatusSuccessfullyUpdated,
         Ticket = ticket
     };
 
-    public static UpdateTicketStatusResult NotFound() => new()
+    public static UpdateTicketStatusResult TicketNotFound() => new()
     {
         Outcome = UpdateTicketStatusOutcome.TicketNotFound
     };
 
-    public static UpdateTicketStatusResult InvalidTransition(
+    public static UpdateTicketStatusResult InvalidStatusTransition(
         TicketStatus from, TicketStatus to, IReadOnlySet<TicketStatus> allowed) => new()
     {
         Outcome = UpdateTicketStatusOutcome.InvalidStatusTransition,

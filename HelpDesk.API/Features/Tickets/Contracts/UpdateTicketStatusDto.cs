@@ -2,5 +2,5 @@
 
 public class UpdateTicketStatusDto
 {
-    public TicketStatus? Status { get; set; } = null;
+    public TicketStatus? Status { get; set; }
 }

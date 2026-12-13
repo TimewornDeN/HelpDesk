@@ -46,7 +46,7 @@ public class CommentService(HelpDeskDbContext context, TimeProvider timeProvider
         return MapToReturnCommentDto(createdComment);
     }
 
-    public async Task<Paginator<ReturnCommentDto>?> GetCommentsAsync(Guid ticketId, CommentQuery query, CancellationToken cancellationToken)
+    public async Task<Paginator<ReturnCommentDto>?> GetCommentsAsync(Guid ticketId, CommentQuery commentQuery, CancellationToken cancellationToken)
     {
         if (!await IsTicketExist(ticketId, cancellationToken))
         {
@@ -63,13 +63,13 @@ public class CommentService(HelpDeskDbContext context, TimeProvider timeProvider
         {
             Items = await queryable
                 .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
-                .Skip((query.Page - 1) * query.PageSize)
-                .Take(query.PageSize)
+                .Skip((commentQuery.Page - 1) * commentQuery.PageSize)
+                .Take(commentQuery.PageSize)
                 .Select(MapToReturnCommentDtoExpression)
                 .ToListAsync(cancellationToken),
             TotalCount = totalComments,
-            Page = query.Page,
-            PageSize = query.PageSize
+            Page = commentQuery.Page,
+            PageSize = commentQuery.PageSize
         };
     }
 }

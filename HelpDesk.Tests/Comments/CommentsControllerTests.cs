@@ -38,6 +38,7 @@ public class CommentsControllerTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         await _factory.DisposeAsync();
+        GC.SuppressFinalize(this);
     }
 
     #region Supporting Data
@@ -88,11 +89,11 @@ public class CommentsControllerTests : IAsyncLifetime
     private Task<HttpResponseMessage> RequestToCreateComment(Guid ticketId, CreateCommentDto createCommentDto)
         => _client.PostAsJsonAsync($"/api/tickets/{ticketId}/comments", createCommentDto, JsonOptions, TestContext.Current.CancellationToken);
 
-    private Task<HttpResponseMessage> RequestToGetComments(Guid ticketId, CommentQuery query)
+    private Task<HttpResponseMessage> RequestToGetComments(Guid ticketId, CommentQuery commentQuery)
         => _client.GetAsync(
             $"/api/tickets/{ticketId}/comments?" +
-            $"Page={query.Page}&" +
-            $"PageSize={query.PageSize}",
+            $"Page={commentQuery.Page}&" +
+            $"PageSize={commentQuery.PageSize}",
             TestContext.Current.CancellationToken);
 
     private static Task<T?> ReadFromJsonAsync<T>(HttpResponseMessage response) =>
@@ -176,14 +177,14 @@ public class CommentsControllerTests : IAsyncLifetime
         // Arrange
         ReturnTicketDto ticket = await CreateTicketInDatabase();
 
-        var query = new CommentQuery
+        var commentQuery = new CommentQuery
         {
             Page = page,
             PageSize = pageSize
         };
 
         // Act
-        using HttpResponseMessage getCommentsResponse = await RequestToGetComments(ticket.Id, query);
+        using HttpResponseMessage getCommentsResponse = await RequestToGetComments(ticket.Id, commentQuery);
         getCommentsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         Paginator<ReturnCommentDto>? comments = await ReadFromJsonAsync<Paginator<ReturnCommentDto>>(getCommentsResponse);
         
@@ -206,14 +207,14 @@ public class CommentsControllerTests : IAsyncLifetime
         // Arrange
         ReturnTicketDto ticket = await CreateTicketInDatabase();
 
-        var query = new CommentQuery
+        var commentQuery = new CommentQuery
         {
             Page = page,
             PageSize = pageSize
         };
 
         // Act
-        using HttpResponseMessage getCommentsResponse = await RequestToGetComments(ticket.Id, query);
+        using HttpResponseMessage getCommentsResponse = await RequestToGetComments(ticket.Id, commentQuery);
 
         // Assert
         getCommentsResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -250,7 +251,7 @@ public class CommentsControllerTests : IAsyncLifetime
             Text = "Text 2",
         };
 
-        var query = new CommentQuery
+        var commentQuery = new CommentQuery
         {
             Page = 2,
             PageSize = 1
@@ -267,7 +268,7 @@ public class CommentsControllerTests : IAsyncLifetime
         createdComment2.Should().NotBeNull();
 
         // Act
-        using HttpResponseMessage getCommentsResponse = await RequestToGetComments(ticket.Id, query);
+        using HttpResponseMessage getCommentsResponse = await RequestToGetComments(ticket.Id, commentQuery);
         getCommentsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         Paginator<ReturnCommentDto>? comments = await ReadFromJsonAsync<Paginator<ReturnCommentDto>>(getCommentsResponse);
 

@@ -1,0 +1,30 @@
+info:
+  name: UpdateTicketAssigneeEmail
+  type: http
+  seq: 4
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/tickets/{{ticketId}}/assignee"
+  body:
+    type: json
+    data: |-
+      {
+        "assigneeEmail": "test@example.com"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("returns 200 with updated ticket", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

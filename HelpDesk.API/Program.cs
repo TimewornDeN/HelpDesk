@@ -34,6 +34,7 @@ builder.Services.AddScoped<ICommentService, CommentService>();
 builder.Services.AddSingleton<IValidator<CreateTicketDto>, CreateTicketValidator>();
 builder.Services.AddSingleton<IValidator<TicketQuery>, TicketQueryValidator>();
 builder.Services.AddSingleton<IValidator<UpdateTicketStatusDto>, UpdateTicketStatusValidator>();
+builder.Services.AddSingleton<IValidator<UpdateTicketAssigneeEmailDto>, UpdateTicketAssigneeEmailValidator>();
 
 builder.Services.AddSingleton<IValidator<CreateCommentDto>, CreateCommentValidator>();
 builder.Services.AddSingleton<IValidator<CommentQuery>, CommentQueryValidator>();

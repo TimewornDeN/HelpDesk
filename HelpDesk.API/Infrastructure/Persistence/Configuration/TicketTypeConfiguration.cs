@@ -21,6 +21,10 @@ public class TicketTypeConfiguration : IEntityTypeConfiguration<Ticket>
             .HasMaxLength(254);
 
         builder
+            .Property(t => t.AssigneeEmail)
+            .HasMaxLength(254);
+
+        builder
             .Property(t => t.Priority)
             .HasConversion<string>()
             .HasMaxLength(20);

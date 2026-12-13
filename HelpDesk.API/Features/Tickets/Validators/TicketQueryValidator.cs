@@ -20,11 +20,21 @@ public class TicketQueryValidator : AbstractValidator<TicketQuery>
             .WithMessage("PageSize must be less than or equal to 100.");
 
         RuleFor(x => x.Status)
-            .Must(status => status is null || Enum.IsDefined(typeof(TicketStatus), status))
+            .IsInEnum()
+            .When(x => x.Status is not null)
             .WithMessage("Invalid status filter option.");
 
         RuleFor(x => x.Priority)
-            .Must(priority => priority is null || Enum.IsDefined(typeof(TicketPriority), priority))
+            .IsInEnum()
+            .When(x => x.Priority is not null)
             .WithMessage("Invalid priority filter option.");
+
+        RuleFor(x => x.Assignee)
+            .Cascade(CascadeMode.Stop)
+            .MaximumLength(254)
+            .WithMessage("Assignee cannot be longer than 254 characters.")
+            .EmailAddress()
+            .WithMessage("Assignee must be a valid email address.")
+            .When(x => x.Assignee is not null);
     }
 }

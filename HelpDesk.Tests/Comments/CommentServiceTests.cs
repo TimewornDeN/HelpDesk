@@ -25,6 +25,7 @@ public class CommentServiceTests(PostgresFixture fixture) : IAsyncLifetime
 
     public ValueTask DisposeAsync()
     {
+        GC.SuppressFinalize(this);
         return ValueTask.CompletedTask;
     }
 
@@ -42,11 +43,11 @@ public class CommentServiceTests(PostgresFixture fixture) : IAsyncLifetime
         return await commentService.CreateCommentAsync(ticketId, createCommentDto, TestContext.Current.CancellationToken);
     }
 
-    private async Task<Paginator<ReturnCommentDto>?> GetCommentsAsync(Guid ticketId, CommentQuery query)
+    private async Task<Paginator<ReturnCommentDto>?> GetCommentsAsync(Guid ticketId, CommentQuery commentQuery)
     {
         await using var context = _fixture.CreateContext();
         var commentService = new CommentService(context, _timeProvider);
-        return await commentService.GetCommentsAsync(ticketId, query, TestContext.Current.CancellationToken);
+        return await commentService.GetCommentsAsync(ticketId, commentQuery, TestContext.Current.CancellationToken);
     }
 
     private static readonly Expression<Func<Ticket, ReturnTicketDto>> MapToReturnTicketDtoExpression = t => new()
@@ -110,15 +111,15 @@ public class CommentServiceTests(PostgresFixture fixture) : IAsyncLifetime
         // Act
         ReturnCommentDto? createdComment = await CreateCommentAsync(ticket.Id, createCommentDto);
 
-        ReturnTicketDto? retrievedTicket = await GetTicketFromDatabase(ticket.Id);
+        ReturnTicketDto? returnedTicket = await GetTicketFromDatabase(ticket.Id);
 
         // Assert
         createdComment.Should().NotBeNull();
         createdComment.Author.Should().Be(createCommentDto.Author);
         createdComment.Text.Should().Be(createCommentDto.Text);
 
-        retrievedTicket.Should().NotBeNull();
-        retrievedTicket.CommentsCount.Should().Be(1);
+        returnedTicket.Should().NotBeNull();
+        returnedTicket.CommentsCount.Should().Be(1);
     }
 
     [Fact]
@@ -177,12 +178,12 @@ public class CommentServiceTests(PostgresFixture fixture) : IAsyncLifetime
         ReturnCommentDto? createdComment2 = await CreateCommentAsync(ticket.Id, createCommentDto2);
 
         // Act
-        var query = new CommentQuery
+        var commentQuery = new CommentQuery
         {
             Page = 2,
             PageSize = 1
         };
-        Paginator<ReturnCommentDto>? comments = await GetCommentsAsync(ticket.Id, query);
+        Paginator<ReturnCommentDto>? comments = await GetCommentsAsync(ticket.Id, commentQuery);
 
         // Assert
         comments.Should().NotBeNull();

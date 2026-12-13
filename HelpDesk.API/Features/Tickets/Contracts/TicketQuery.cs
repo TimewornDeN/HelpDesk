@@ -10,8 +10,10 @@ public class TicketQuery
     public int PageSize { get; set; } = 20;
 
     [ModelBinder(BinderType = typeof(StringEnumModelBinder<TicketStatus>))]
-    public TicketStatus? Status { get; set; } = null;
+    public TicketStatus? Status { get; set; }
 
     [ModelBinder(BinderType = typeof(StringEnumModelBinder<TicketPriority>))]
-    public TicketPriority? Priority { get; set; } = null;
+    public TicketPriority? Priority { get; set; }
+
+    public string? Assignee { get; set; }
 }

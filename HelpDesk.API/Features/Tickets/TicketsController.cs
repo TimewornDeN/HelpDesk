@@ -53,12 +53,12 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
     [ProducesResponseType<Paginator<ReturnTicketDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<Paginator<ReturnTicketDto>>> GetAllTickets(
-        [FromQuery] TicketQuery query, IValidator<TicketQuery> validator, CancellationToken cancellationToken)
+        [FromQuery] TicketQuery ticketQuery, IValidator<TicketQuery> validator, CancellationToken cancellationToken)
     {
-        ValidationResult validationResult = await validator.ValidateAsync(query, cancellationToken);
+        ValidationResult validationResult = await validator.ValidateAsync(ticketQuery, cancellationToken);
 
         return validationResult.IsValid
-            ? await _ticketService.GetAllTicketsAsync(query, cancellationToken)
+            ? await _ticketService.GetAllTicketsAsync(ticketQuery, cancellationToken)
             : ValidationInvalidResult(validationResult);
     }
 
@@ -100,7 +100,45 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
                 Status = StatusCodes.Status409Conflict
             }),
 
-            _ => throw new InvalidOperationException($"Unexpected status: {updateStatusResult.Outcome}")
+            _ => throw new InvalidOperationException($"Unexpected outcome: {updateStatusResult.Outcome}")
+        };
+    }
+
+    [HttpPut("{id:guid}/assignee")]
+    [ProducesResponseType<ReturnTicketDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<ReturnTicketDto>> UpdateTicketAssigneeEmail(
+        Guid id, [FromBody] UpdateTicketAssigneeEmailDto updateTicketAssigneeEmailDto,
+        IValidator<UpdateTicketAssigneeEmailDto> validator, CancellationToken cancellationToken) 
+    {
+        ValidationResult validationResult = await validator.ValidateAsync(updateTicketAssigneeEmailDto, cancellationToken);
+
+        if (!validationResult.IsValid)
+            return ValidationInvalidResult(validationResult);
+
+        UpdateTicketAssigneeEmailResult updateAssigneeEmailResult = await _ticketService.UpdateTicketAssigneeEmailAsync(
+            id, updateTicketAssigneeEmailDto.AssigneeEmail!, cancellationToken);
+
+        return updateAssigneeEmailResult.Outcome switch
+        {
+            UpdateTicketAssigneeEmailOutcome.AssigneeEmailSuccessfullyUpdated => updateAssigneeEmailResult.Ticket!,
+            UpdateTicketAssigneeEmailOutcome.TicketNotFound => NotFound(),
+            UpdateTicketAssigneeEmailOutcome.AssigneeEmailIsAlreadyFinal => Conflict(new ProblemDetails 
+            {
+                 Title = "Assignee email is already final",
+                 Detail = "The Assignee email cannot be updated as the status is already final",
+                 Status = StatusCodes.Status409Conflict
+            }),
+            UpdateTicketAssigneeEmailOutcome.ConcurrentModification => Conflict(new ProblemDetails 
+            {
+                Title = "Concurrent modification",
+                Detail = "The ticket was modified by another process. Please refresh and try again.",
+                Status = StatusCodes.Status409Conflict
+            }),
+
+            _ => throw new InvalidOperationException($"Unexpected outcome: {updateAssigneeEmailResult.Outcome}")
         };
     }
 }

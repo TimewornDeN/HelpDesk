@@ -10,6 +10,8 @@ public class ReturnTicketDto
 
     public string ReporterEmail { get; set; } = string.Empty;
 
+    public string? AssigneeEmail { get; set; }
+
     public TicketPriority Priority { get; set; }
 
     public TicketStatus Status { get; set; }
