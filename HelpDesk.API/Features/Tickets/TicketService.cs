@@ -1,5 +1,4 @@
 ﻿using HelpDesk.API.Common;
-using HelpDesk.API.Features.Comments.Contracts;
 using HelpDesk.API.Features.Tickets.Contracts;
 using HelpDesk.API.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +24,7 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
         CommentsCount = t.Comments.Count
     };
 
+    // CommentsCount is 0 here because Comments is not loaded; callers that return an existing ticket must set it from the database.
     private static readonly Func<Ticket, ReturnTicketDto> MapToReturnTicketDto = MapToReturnTicketDtoExpression.Compile();
 
     public Task<ReturnTicketDto?> GetTicketByIdAsync(Guid id, CancellationToken cancellationToken)
@@ -90,7 +90,7 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
 
     public async Task<UpdateTicketStatusResult> UpdateTicketStatusAsync(Guid id, TicketStatus status, CancellationToken cancellationToken)
     {
-        Ticket? ticket = await _context.Tickets.FindAsync([id], cancellationToken);
+        Ticket? ticket = await _context.Tickets.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
         if (ticket is null)
         {
@@ -106,14 +106,19 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
 
         ticket.Status = status;
         ticket.UpdatedAt = _timeProvider.GetUtcNow();
+
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
-            return UpdateTicketStatusResult.Success(MapToReturnTicketDto(ticket));
         }
         catch (DbUpdateConcurrencyException)
         {
             return UpdateTicketStatusResult.ConcurrentModification();
         }
+
+        ReturnTicketDto dto = MapToReturnTicketDto(ticket);
+        dto.CommentsCount = await _context.Comments.CountAsync(c => c.TicketId == id, cancellationToken);
+
+        return UpdateTicketStatusResult.Success(dto);
     }
 }

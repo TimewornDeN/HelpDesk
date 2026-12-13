@@ -135,7 +135,7 @@ public class TicketsControllerTests : IAsyncLifetime
             JsonOptions,
             TestContext.Current.CancellationToken);
 
-    private async Task<ReturnCommentDto> RequestToCreateCommentInTicket(Guid ticketId)
+    private async Task<ReturnCommentDto> CreateCommentInTicket(Guid ticketId)
     {
         using HttpResponseMessage response = await _client.PostAsJsonAsync($"/api/tickets/{ticketId}/comments", new CreateCommentDto
         {
@@ -190,9 +190,9 @@ public class TicketsControllerTests : IAsyncLifetime
         ReturnTicketDto? createdTicket = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse);
         createdTicket.Should().NotBeNull();
 
-        _ = await RequestToCreateCommentInTicket(createdTicket.Id);
+        _ = await CreateCommentInTicket(createdTicket.Id);
         FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
-        _ = await RequestToCreateCommentInTicket(createdTicket.Id);
+        _ = await CreateCommentInTicket(createdTicket.Id);
 
         using HttpResponseMessage getTicketByIdResponse = await RequestToGetTicketById(createdTicket.Id);
         ReturnTicketDto? retrievedTicket = await ReadFromJsonAsync<ReturnTicketDto>(getTicketByIdResponse);
@@ -234,10 +234,10 @@ public class TicketsControllerTests : IAsyncLifetime
 
         // Act
         using HttpResponseMessage createTicketResponse = await RequestToCreateTicket(createTicketDto);
-        createTicketResponse.StatusCode.Should().Be(HttpStatusCode.Created);
         ReturnTicketDto? createdTicket = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse);
 
         // Assert
+        createTicketResponse.StatusCode.Should().Be(HttpStatusCode.Created);
         createdTicket.Should().NotBeNull();
         createdTicket.Title.Should().Be(createTicketDto.Title);
         createdTicket.Description.Should().Be(createTicketDto.Description);
@@ -295,7 +295,7 @@ public class TicketsControllerTests : IAsyncLifetime
 
     #region GetAllTickets Tests
     [Fact]
-    public async Task GetAllTicketsAsync_ShouldReturnAllTickets_WhenNoFiltersAreApplied()
+    public async Task GetAllTickets_ShouldReturnAllTickets_WhenNoFiltersAreApplied()
     {
         // Arrange
         using HttpResponseMessage createTicketResponse1 = await RequestToCreateTicket(new CreateTicketDto
@@ -339,7 +339,7 @@ public class TicketsControllerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetAllTicketsAsync_ShouldReturnFilteredTickets_WhenFiltersAreApplied()
+    public async Task GetAllTickets_ShouldReturnFilteredTickets_WhenFiltersAreApplied()
     {
         // Arrange
         using HttpResponseMessage createTicketResponse1 = await RequestToCreateTicket(new CreateTicketDto
@@ -411,16 +411,76 @@ public class TicketsControllerTests : IAsyncLifetime
 
         // Act
         using HttpResponseMessage getAllTicketsResponse = await RequestToGetAllTickets(ticketQuery);
-        getAllTicketsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         Paginator<ReturnTicketDto>? filteredTickets = await ReadFromJsonAsync<Paginator<ReturnTicketDto>>(getAllTicketsResponse);
 
         // Assert
+        getAllTicketsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         filteredTickets.Should().NotBeNull();
         filteredTickets.Page.Should().Be(ticketQuery.Page);
         filteredTickets.PageSize.Should().Be(ticketQuery.PageSize);
         filteredTickets.TotalCount.Should().Be(2);
         filteredTickets.Items.Count.Should().Be(1);
         filteredTickets.Items.Should().ContainEquivalentOf(createdTicket2);
+    }
+
+    [Fact]
+    public async Task GetAllTickets_ShouldReturnAllTickets_WhenCommentsAdded() 
+    {
+        // Arrange
+        using HttpResponseMessage createTicketResponse1 = await RequestToCreateTicket(new CreateTicketDto
+        {
+            Title = "Ticket 1",
+            Description = "Description 1",
+            ReporterEmail = "test1@example.com",
+            Priority = TicketPriority.Low
+        });
+
+        FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
+
+        using HttpResponseMessage createTicketResponse2 = await RequestToCreateTicket(new CreateTicketDto
+        {
+            Title = "Ticket 2",
+            Description = "Description 2",
+            ReporterEmail = "test2@example.com",
+            Priority = TicketPriority.High
+        });
+
+        createTicketResponse1.StatusCode.Should().Be(HttpStatusCode.Created);
+        createTicketResponse2.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        ReturnTicketDto? createdTicket1 = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse1);
+        ReturnTicketDto? createdTicket2 = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse2);
+
+        createdTicket1.Should().NotBeNull();
+        createdTicket2.Should().NotBeNull();
+
+        _ = await CreateCommentInTicket(createdTicket1.Id);
+        _ = await CreateCommentInTicket(createdTicket1.Id);
+        _ = await CreateCommentInTicket(createdTicket2.Id);
+
+        using HttpResponseMessage getTicketByIdResponse1 = await RequestToGetTicketById(createdTicket1.Id);
+        getTicketByIdResponse1.StatusCode.Should().Be(HttpStatusCode.OK);
+        ReturnTicketDto? retrievedTicket1 = await ReadFromJsonAsync<ReturnTicketDto>(getTicketByIdResponse1);
+        retrievedTicket1.Should().NotBeNull();
+        retrievedTicket1.CommentsCount.Should().Be(2);
+
+        using HttpResponseMessage getTicketByIdResponse2 = await RequestToGetTicketById(createdTicket2.Id);
+        getTicketByIdResponse2.StatusCode.Should().Be(HttpStatusCode.OK);
+        ReturnTicketDto? retrievedTicket2 = await ReadFromJsonAsync<ReturnTicketDto>(getTicketByIdResponse2);
+        retrievedTicket2.Should().NotBeNull();
+        retrievedTicket2.CommentsCount.Should().Be(1);
+
+        // Act
+        using HttpResponseMessage getAllTicketsResponse = await RequestToGetAllTickets(new TicketQuery());
+        Paginator<ReturnTicketDto>? filteredTickets = await ReadFromJsonAsync<Paginator<ReturnTicketDto>>(getAllTicketsResponse);
+
+        // Assert
+        getAllTicketsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        filteredTickets.Should().NotBeNull();
+        filteredTickets.TotalCount.Should().Be(2);
+        filteredTickets.Items.Count.Should().Be(2);
+        filteredTickets.Items.Should().ContainEquivalentOf(retrievedTicket1);
+        filteredTickets.Items.Should().ContainEquivalentOf(retrievedTicket2);
     }
 
     [Theory]
@@ -437,7 +497,7 @@ public class TicketsControllerTests : IAsyncLifetime
     [InlineData(1000, 100, TicketStatus.Closed, null)]
     [InlineData(null, 100, TicketStatus.Open, TicketPriority.Low)]
     [InlineData(1000, 100, TicketStatus.Resolved, TicketPriority.Medium)]
-    public async Task GetAllTicketsAsync_ShouldReturnOk_WhenQueryIsValid(
+    public async Task GetAllTickets_ShouldReturnOk_WhenQueryIsValid(
         int? page, int? pageSize, TicketStatus? status, TicketPriority? priority)
     {
         // Arrange
@@ -459,7 +519,7 @@ public class TicketsControllerTests : IAsyncLifetime
 
     [Theory]
     [MemberData(nameof(InvalidQuery))]
-    public async Task GetAllTicketsAsync_ShouldReturnBadRequest_WhenQueryIsInvalid(
+    public async Task GetAllTickets_ShouldReturnBadRequest_WhenQueryIsInvalid(
         int page, int pageSize, string status, string priority)
     {
         // Act
@@ -496,14 +556,52 @@ public class TicketsControllerTests : IAsyncLifetime
         // Act
         FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
         using HttpResponseMessage updateTicketStatusResponse = await RequestToUpdateTicketStatus(createdTicket.Id, to);
-        updateTicketStatusResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         ReturnTicketDto? updatedTicketStatus = await ReadFromJsonAsync<ReturnTicketDto>(updateTicketStatusResponse);
 
         // Assert
+        updateTicketStatusResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         updatedTicketStatus.Should().NotBeNull();
+        updatedTicketStatus.Id.Should().Be(createdTicket.Id);
+        updatedTicketStatus.Title.Should().Be(createdTicket.Title);
+        updatedTicketStatus.Description.Should().Be(createdTicket.Description);
+        updatedTicketStatus.ReporterEmail.Should().Be(createdTicket.ReporterEmail);
+        updatedTicketStatus.Priority.Should().Be(createdTicket.Priority);
         updatedTicketStatus.Status.Should().Be(to);
         updatedTicketStatus.UpdatedAt.Should().BeAfter(updatedTicketStatus.CreatedAt);
         updatedTicketStatus.UpdatedAt.Should().BeExactly(createdTicket.CreatedAt + TimeSpan.FromMinutes(5));
+        updatedTicketStatus.CommentsCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task UpdateTicketStatus_ShouldReturnTicket_WhenTicketStatusIsUpdated_WithTwoComments()
+    {
+        // Arrange
+        using HttpResponseMessage createTicketResponse = await RequestToCreateTicket(CreateValidTicketDto());
+        createTicketResponse.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        ReturnTicketDto? createdTicket = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse);
+        createdTicket.Should().NotBeNull();
+
+        _ = await CreateCommentInTicket(createdTicket.Id);
+        _ = await CreateCommentInTicket(createdTicket.Id);
+
+        // Act
+        FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
+        using HttpResponseMessage updateTicketStatusResponse = await RequestToUpdateTicketStatus(createdTicket.Id, TicketStatus.InProgress);
+        ReturnTicketDto? updatedTicketStatus = await ReadFromJsonAsync<ReturnTicketDto>(updateTicketStatusResponse);
+
+        // Assert
+        updateTicketStatusResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        updatedTicketStatus.Should().NotBeNull();
+        updatedTicketStatus.Id.Should().Be(createdTicket.Id);
+        updatedTicketStatus.Title.Should().Be(createdTicket.Title);
+        updatedTicketStatus.Description.Should().Be(createdTicket.Description);
+        updatedTicketStatus.ReporterEmail.Should().Be(createdTicket.ReporterEmail);
+        updatedTicketStatus.Priority.Should().Be(createdTicket.Priority);
+        updatedTicketStatus.Status.Should().Be(TicketStatus.InProgress);
+        updatedTicketStatus.UpdatedAt.Should().BeAfter(updatedTicketStatus.CreatedAt);
+        updatedTicketStatus.UpdatedAt.Should().BeExactly(createdTicket.CreatedAt + TimeSpan.FromMinutes(5));
+        updatedTicketStatus.CommentsCount.Should().Be(2);
     }
 
     [Fact]
@@ -550,10 +648,10 @@ public class TicketsControllerTests : IAsyncLifetime
         // Act
         FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
         using HttpResponseMessage updateTicketStatusResponse = await RequestToUpdateTicketStatus(createdTicket.Id, to);
-        updateTicketStatusResponse.StatusCode.Should().Be(HttpStatusCode.Conflict);
         ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(updateTicketStatusResponse);
 
         // Assert
+        updateTicketStatusResponse.StatusCode.Should().Be(HttpStatusCode.Conflict);
         problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Invalid status transition");
         problemDetails.Detail.Should().Be($"Cannot change status from '{from}' to '{to}'");
