@@ -14,7 +14,7 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
 
     private ActionResult ValidationInvalidResult(ValidationResult validationResult)
     {
-        foreach (var error in validationResult.Errors)
+        foreach (ValidationFailure error in validationResult.Errors)
         {
             ModelState.AddModelError(
                 error.PropertyName,
@@ -24,13 +24,13 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         return ValidationProblem(ModelState);
     }
 
-    [HttpGet("{id:guid}")]
+    [HttpGet("{ticketId:guid}")]
     [ProducesResponseType<ReturnTicketDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ReturnTicketDto>> GetTicketById(
-        Guid id, CancellationToken cancellationToken)
+        Guid ticketId, CancellationToken cancellationToken)
     {
-        ReturnTicketDto? ticket = await _ticketService.GetTicketByIdAsync(id, cancellationToken);
+        ReturnTicketDto? ticket = await _ticketService.GetTicketByIdAsync(ticketId, cancellationToken);
         return ticket is null ? NotFound() : ticket;
     }
 
@@ -46,7 +46,7 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
             return ValidationInvalidResult(validationResult);
 
         ReturnTicketDto ticket = await _ticketService.CreateTicketAsync(createTicketDto, cancellationToken);
-        return CreatedAtAction(nameof(GetTicketById), new { id = ticket.Id }, ticket);
+        return CreatedAtAction(nameof(GetTicketById), new { ticketId = ticket.Id }, ticket);
     }
 
     [HttpGet]
@@ -62,13 +62,13 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
             : ValidationInvalidResult(validationResult);
     }
 
-    [HttpPatch("{id:guid}/status")]
+    [HttpPatch("{ticketId:guid}/status")]
     [ProducesResponseType<ReturnTicketDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<ReturnTicketDto>> UpdateTicketStatus(
-        Guid id, [FromBody] UpdateTicketStatusDto updateTicketStatusDto,
+        Guid ticketId, [FromBody] UpdateTicketStatusDto updateTicketStatusDto,
         IValidator<UpdateTicketStatusDto> validator, CancellationToken cancellationToken)
     {
         ValidationResult validationResult = await validator.ValidateAsync(updateTicketStatusDto, cancellationToken);
@@ -77,7 +77,7 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
             return ValidationInvalidResult(validationResult);
 
         UpdateTicketStatusResult updateStatusResult = await _ticketService.UpdateTicketStatusAsync(
-            id, updateTicketStatusDto.Status!.Value, cancellationToken);
+            ticketId, updateTicketStatusDto.Status!.Value, cancellationToken);
 
         return updateStatusResult.Outcome switch
         {
@@ -104,13 +104,13 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         };
     }
 
-    [HttpPut("{id:guid}/assignee")]
+    [HttpPut("{ticketId:guid}/assignee")]
     [ProducesResponseType<ReturnTicketDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<ReturnTicketDto>> UpdateTicketAssigneeEmail(
-        Guid id, [FromBody] UpdateTicketAssigneeEmailDto updateTicketAssigneeEmailDto,
+        Guid ticketId, [FromBody] UpdateTicketAssigneeEmailDto updateTicketAssigneeEmailDto,
         IValidator<UpdateTicketAssigneeEmailDto> validator, CancellationToken cancellationToken) 
     {
         ValidationResult validationResult = await validator.ValidateAsync(updateTicketAssigneeEmailDto, cancellationToken);
@@ -119,7 +119,7 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
             return ValidationInvalidResult(validationResult);
 
         UpdateTicketAssigneeEmailResult updateAssigneeEmailResult = await _ticketService.UpdateTicketAssigneeEmailAsync(
-            id, updateTicketAssigneeEmailDto.AssigneeEmail!, cancellationToken);
+            ticketId, updateTicketAssigneeEmailDto.AssigneeEmail!, cancellationToken);
 
         return updateAssigneeEmailResult.Outcome switch
         {

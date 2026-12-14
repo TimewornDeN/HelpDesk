@@ -8,7 +8,11 @@ http:
   url: "{{baseUrl}}/api/tickets/{{ticketId}}/comments"
   body:
     type: json
-    data: '{ "author": "Test", "text": "Hello" }'
+    data: |-
+      {
+        "author": "Test Author",
+        "text": "This is a test comment."
+      }
   auth: inherit
 
 runtime:

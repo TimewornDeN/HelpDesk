@@ -1,8 +1,8 @@
 ﻿using HelpDesk.API.Common;
 using HelpDesk.API.Features.Comments.Contracts;
 using HelpDesk.API.Infrastructure.Persistence;
+using HelpDesk.API.Mappings;
 using Microsoft.EntityFrameworkCore;
-using System.Linq.Expressions;
 
 namespace HelpDesk.API.Features.Comments;
 
@@ -10,17 +10,6 @@ public class CommentService(HelpDeskDbContext context, TimeProvider timeProvider
 {
     private readonly HelpDeskDbContext _context = context;
     private readonly TimeProvider _timeProvider = timeProvider;
-
-    private static readonly Expression<Func<Comment, ReturnCommentDto>> MapToReturnCommentDtoExpression = c => new()
-    {
-        Id = c.Id,
-        TicketId = c.TicketId,
-        Author = c.Author,
-        Text = c.Text,
-        CreatedAt = c.CreatedAt
-    };
-
-    private static readonly Func<Comment, ReturnCommentDto> MapToReturnCommentDto = MapToReturnCommentDtoExpression.Compile();
 
     private Task<bool> IsTicketExist(Guid ticketId, CancellationToken cancellationToken)
         => _context.Tickets.AnyAsync(t => t.Id == ticketId, cancellationToken);
@@ -43,7 +32,7 @@ public class CommentService(HelpDeskDbContext context, TimeProvider timeProvider
 
         await _context.SaveChangesAsync(cancellationToken);
 
-        return MapToReturnCommentDto(createdComment);
+        return CommentMappings.MapToReturnCommentDto(createdComment);
     }
 
     public async Task<Paginator<ReturnCommentDto>?> GetCommentsAsync(Guid ticketId, CommentQuery commentQuery, CancellationToken cancellationToken)
@@ -65,11 +54,30 @@ public class CommentService(HelpDeskDbContext context, TimeProvider timeProvider
                 .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
                 .Skip((commentQuery.Page - 1) * commentQuery.PageSize)
                 .Take(commentQuery.PageSize)
-                .Select(MapToReturnCommentDtoExpression)
+                .Select(CommentMappings.MapToReturnCommentDtoExpression)
                 .ToListAsync(cancellationToken),
             TotalCount = totalComments,
             Page = commentQuery.Page,
             PageSize = commentQuery.PageSize
         };
+    }
+
+    public async Task<DeleteCommentOutcome> DeleteCommentAsync(Guid ticketId, Guid commentId, CancellationToken cancellationToken)
+    {
+        int count = await _context.Comments
+            .Where(c => c.Id == commentId && c.TicketId == ticketId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        if (count > 0)
+        {
+            return DeleteCommentOutcome.CommentSuccessfullyDeleted;
+        }
+
+        if (await IsTicketExist(ticketId, cancellationToken))
+        {
+            return DeleteCommentOutcome.CommentNotFound;
+        }
+
+        return DeleteCommentOutcome.TicketNotFound;
     }
 }

@@ -7,11 +7,11 @@ public interface ITicketService
 {
     Task<ReturnTicketDto> CreateTicketAsync(CreateTicketDto createTicketDto, CancellationToken cancellationToken);
 
-    Task<ReturnTicketDto?> GetTicketByIdAsync(Guid id, CancellationToken cancellationToken);
+    Task<ReturnTicketDto?> GetTicketByIdAsync(Guid ticketId, CancellationToken cancellationToken);
 
     Task<Paginator<ReturnTicketDto>> GetAllTicketsAsync(TicketQuery ticketQuery, CancellationToken cancellationToken);
 
-    Task<UpdateTicketStatusResult> UpdateTicketStatusAsync(Guid id, TicketStatus status, CancellationToken cancellationToken);
+    Task<UpdateTicketStatusResult> UpdateTicketStatusAsync(Guid ticketId, TicketStatus status, CancellationToken cancellationToken);
 
-    Task<UpdateTicketAssigneeEmailResult> UpdateTicketAssigneeEmailAsync(Guid id, string assigneeEmail, CancellationToken cancellationToken);
+    Task<UpdateTicketAssigneeEmailResult> UpdateTicketAssigneeEmailAsync(Guid ticketId, string assigneeEmail, CancellationToken cancellationToken);
 }

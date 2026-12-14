@@ -4,9 +4,9 @@ using System.Text.Json;
 
 namespace HelpDesk.Tests.Customisation;
 
-public static class CustomJsonSerializerOptions
+public static class TestJsonOptions
 {
-    public static readonly JsonSerializerOptions JsonOptions =
+    public static readonly JsonSerializerOptions Default =
         new(JsonSerializerDefaults.Web)
         {
             Converters =

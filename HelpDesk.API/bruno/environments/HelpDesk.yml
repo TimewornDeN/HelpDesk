@@ -6,3 +6,6 @@ variables:
   - name: ticketId
     value: 01a26738-2e6a-7390-ba09-35cfa8fa9e58
     description: ""
+  - name: commentId
+    value: 01a2764a-ab18-7bc1-ad97-5b82c0f57139
+    description: ""

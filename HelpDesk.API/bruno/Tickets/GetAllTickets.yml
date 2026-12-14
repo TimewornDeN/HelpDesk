@@ -5,7 +5,7 @@ info:
 
 http:
   method: GET
-  url: "{{baseUrl}}/api/tickets?page=1&pagesize=10&status=open&priority=low"
+  url: "{{baseUrl}}/api/tickets?page=1&pagesize=10&status=open&priority=medium"
   params:
     - name: page
       value: "1"
@@ -17,7 +17,7 @@ http:
       value: open
       type: query
     - name: priority
-      value: low
+      value: medium
       type: query
   auth: inherit
 

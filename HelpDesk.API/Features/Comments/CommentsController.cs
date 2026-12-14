@@ -14,7 +14,7 @@ public class CommentsController(ICommentService commentService) : ControllerBase
 
     private ActionResult ValidationInvalidResult(ValidationResult validationResult)
     {
-        foreach (var error in validationResult.Errors)
+        foreach (ValidationFailure error in validationResult.Errors)
         {
             ModelState.AddModelError(
                 error.PropertyName,
@@ -38,7 +38,11 @@ public class CommentsController(ICommentService commentService) : ControllerBase
         ReturnCommentDto? comment = await _commentService.CreateCommentAsync(ticketId, createCommentDto, cancellationToken);
 
         return comment is null
-            ? NotFound(new ProblemDetails { Title = "Ticket not found" })
+            ? NotFound(new ProblemDetails 
+            {
+                Title = "Ticket not found",
+                Status = StatusCodes.Status404NotFound
+            })
             : Created($"/api/tickets/{ticketId}/comments", comment);
     }
 
@@ -57,7 +61,37 @@ public class CommentsController(ICommentService commentService) : ControllerBase
         Paginator<ReturnCommentDto>? comments = await _commentService.GetCommentsAsync(ticketId, commentQuery, cancellationToken);
 
         return comments is null
-            ? NotFound(new ProblemDetails { Title = "Ticket not found" })
+            ? NotFound(new ProblemDetails
+            {
+                Title = "Ticket not found",
+                Status = StatusCodes.Status404NotFound
+            })
             : comments;
+    }
+
+    [HttpDelete("{commentId:guid}")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult> DeleteComment(
+        Guid ticketId, Guid commentId, CancellationToken cancellationToken) 
+    {
+        DeleteCommentOutcome deleteCommentOutcome = await _commentService.DeleteCommentAsync(ticketId, commentId, cancellationToken);
+
+        return deleteCommentOutcome switch
+        {
+            DeleteCommentOutcome.CommentSuccessfullyDeleted => NoContent(),
+            DeleteCommentOutcome.TicketNotFound => NotFound(new ProblemDetails
+            {
+                Title = "Ticket not found",
+                Status = StatusCodes.Status404NotFound
+            }),
+            DeleteCommentOutcome.CommentNotFound => NotFound(new ProblemDetails 
+            {
+                Title = "Comment not found",
+                Status = StatusCodes.Status404NotFound
+            }),
+
+            _ => throw new InvalidOperationException($"Unexpected outcome: {deleteCommentOutcome}")
+        };
     }
 }

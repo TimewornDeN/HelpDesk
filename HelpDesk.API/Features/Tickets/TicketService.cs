@@ -1,8 +1,8 @@
 ﻿using HelpDesk.API.Common;
 using HelpDesk.API.Features.Tickets.Contracts;
 using HelpDesk.API.Infrastructure.Persistence;
+using HelpDesk.API.Mappings;
 using Microsoft.EntityFrameworkCore;
-using System.Linq.Expressions;
 
 namespace HelpDesk.API.Features.Tickets;
 
@@ -11,32 +11,15 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
     private readonly HelpDeskDbContext _context = context;
     private readonly TimeProvider _timeProvider = timeProvider;
 
-    private static readonly Expression<Func<Ticket, ReturnTicketDto>> MapToReturnTicketDtoExpression = t => new()
-    {
-        Id = t.Id,
-        Title = t.Title,
-        Description = t.Description,
-        ReporterEmail = t.ReporterEmail,
-        AssigneeEmail = t.AssigneeEmail,
-        Priority = t.Priority,
-        Status = t.Status,
-        CreatedAt = t.CreatedAt,
-        UpdatedAt = t.UpdatedAt,
-        CommentsCount = t.Comments.Count
-    };
+    private Task<int> GetTicketCommentsCountAsync(Guid ticketId, CancellationToken cancellationToken)
+        => _context.Comments.CountAsync(c => c.TicketId == ticketId, cancellationToken);
 
-    // CommentsCount is 0 here because Comments is not loaded; callers that return an existing ticket must set it from the database.
-    private static readonly Func<Ticket, ReturnTicketDto> MapToReturnTicketDto = MapToReturnTicketDtoExpression.Compile();
-
-    private Task<int> GetTicketCommentsCountAsync(Guid id, CancellationToken cancellationToken)
-        => _context.Comments.CountAsync(c => c.TicketId == id, cancellationToken);
-
-    public Task<ReturnTicketDto?> GetTicketByIdAsync(Guid id, CancellationToken cancellationToken)
+    public Task<ReturnTicketDto?> GetTicketByIdAsync(Guid ticketId, CancellationToken cancellationToken)
     {
         return _context.Tickets
             .AsNoTracking()
-            .Where(t => t.Id == id)
-            .Select(MapToReturnTicketDtoExpression)
+            .Where(t => t.Id == ticketId)
+            .Select(TicketMappings.MapToReturnTicketDtoExpression)
             .FirstOrDefaultAsync(cancellationToken);
     }
 
@@ -58,7 +41,7 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
 
         await _context.SaveChangesAsync(cancellationToken);
 
-        return MapToReturnTicketDto(createdTicket);
+        return TicketMappings.MapToReturnTicketDto(createdTicket);
     }
 
     public async Task<Paginator<ReturnTicketDto>> GetAllTicketsAsync(TicketQuery ticketQuery, CancellationToken cancellationToken)
@@ -90,16 +73,16 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
             PageSize = ticketQuery.PageSize,
             TotalCount = totalCount,
             Items = await ticketsQuery
-                .Select(MapToReturnTicketDtoExpression)
+                .Select(TicketMappings.MapToReturnTicketDtoExpression)
                 .Skip((ticketQuery.Page - 1) * ticketQuery.PageSize)
                 .Take(ticketQuery.PageSize)
                 .ToListAsync(cancellationToken)
         };
     }
 
-    public async Task<UpdateTicketStatusResult> UpdateTicketStatusAsync(Guid id, TicketStatus status, CancellationToken cancellationToken)
+    public async Task<UpdateTicketStatusResult> UpdateTicketStatusAsync(Guid ticketId, TicketStatus status, CancellationToken cancellationToken)
     {
-        Ticket? ticket = await _context.Tickets.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+        Ticket? ticket = await _context.Tickets.FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
 
         if (ticket is null)
         {
@@ -125,16 +108,16 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
             return UpdateTicketStatusResult.ConcurrentModification();
         }
 
-        ReturnTicketDto dto = MapToReturnTicketDto(ticket);
-        dto.CommentsCount = await GetTicketCommentsCountAsync(id, cancellationToken);
+        ReturnTicketDto dto = TicketMappings.MapToReturnTicketDto(ticket);
+        dto.CommentsCount = await GetTicketCommentsCountAsync(ticketId, cancellationToken);
 
         return UpdateTicketStatusResult.StatusSuccessfullyUpdated(dto);
     }
 
     public async Task<UpdateTicketAssigneeEmailResult> UpdateTicketAssigneeEmailAsync(
-        Guid id, string assigneeEmail, CancellationToken cancellationToken)
+        Guid ticketId, string assigneeEmail, CancellationToken cancellationToken)
     {
-        Ticket? ticket = await _context.Tickets.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+        Ticket? ticket = await _context.Tickets.FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
 
         if (ticket is null)
         {
@@ -158,8 +141,8 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
             return UpdateTicketAssigneeEmailResult.ConcurrentModification();
         }
 
-        ReturnTicketDto dto = MapToReturnTicketDto(ticket);
-        dto.CommentsCount = await GetTicketCommentsCountAsync(id, cancellationToken);
+        ReturnTicketDto dto = TicketMappings.MapToReturnTicketDto(ticket);
+        dto.CommentsCount = await GetTicketCommentsCountAsync(ticketId, cancellationToken);
 
         return UpdateTicketAssigneeEmailResult.AssigneeEmailSuccessfullyUpdated(dto);
     }
