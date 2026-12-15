@@ -1,6 +1,7 @@
 ﻿using FluentValidation;
 using FluentValidation.Results;
 using HelpDesk.API.Common;
+using HelpDesk.API.CustomProblemDetails;
 using HelpDesk.API.Features.Tickets.Contracts;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,18 +13,6 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
 {
     private readonly ITicketService _ticketService = ticketService;
 
-    private ActionResult ValidationInvalidResult(ValidationResult validationResult)
-    {
-        foreach (ValidationFailure error in validationResult.Errors)
-        {
-            ModelState.AddModelError(
-                error.PropertyName,
-                error.ErrorMessage);
-        }
-
-        return ValidationProblem(ModelState);
-    }
-
     [HttpGet("{ticketId:guid}")]
     [ProducesResponseType<ReturnTicketDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -31,7 +20,10 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         Guid ticketId, CancellationToken cancellationToken)
     {
         ReturnTicketDto? ticket = await _ticketService.GetTicketByIdAsync(ticketId, cancellationToken);
-        return ticket is null ? NotFound() : ticket;
+
+        return ticket is null
+            ? this.TicketNotFound()
+            : ticket;
     }
 
     [HttpPost]
@@ -43,9 +35,10 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         ValidationResult validationResult = await validator.ValidateAsync(createTicketDto, cancellationToken);
 
         if (!validationResult.IsValid)
-            return ValidationInvalidResult(validationResult);
+            return this.ValidationInvalidResult(validationResult);
 
         ReturnTicketDto ticket = await _ticketService.CreateTicketAsync(createTicketDto, cancellationToken);
+
         return CreatedAtAction(nameof(GetTicketById), new { ticketId = ticket.Id }, ticket);
     }
 
@@ -59,7 +52,7 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
 
         return validationResult.IsValid
             ? await _ticketService.GetAllTicketsAsync(ticketQuery, cancellationToken)
-            : ValidationInvalidResult(validationResult);
+            : this.ValidationInvalidResult(validationResult);
     }
 
     [HttpPatch("{ticketId:guid}/status")]
@@ -74,7 +67,7 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         ValidationResult validationResult = await validator.ValidateAsync(updateTicketStatusDto, cancellationToken);
 
         if (!validationResult.IsValid)
-            return ValidationInvalidResult(validationResult);
+            return this.ValidationInvalidResult(validationResult);
 
         UpdateTicketStatusResult updateStatusResult = await _ticketService.UpdateTicketStatusAsync(
             ticketId, updateTicketStatusDto.Status!.Value, cancellationToken);
@@ -82,23 +75,9 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         return updateStatusResult.Outcome switch
         {
             UpdateTicketStatusOutcome.StatusSuccessfullyUpdated => updateStatusResult.Ticket!,
-            UpdateTicketStatusOutcome.TicketNotFound => NotFound(),
-            UpdateTicketStatusOutcome.InvalidStatusTransition => Conflict(new ProblemDetails
-            {
-                Title = "Invalid status transition",
-                Detail = $"Cannot change status from '{updateStatusResult.From}' to '{updateStatusResult.To}'",
-                Status = StatusCodes.Status409Conflict,
-                Extensions =
-                {
-                    ["availableTransitions"] = updateStatusResult.AvailableTransitions
-                }
-            }),
-            UpdateTicketStatusOutcome.ConcurrentModification => Conflict(new ProblemDetails
-            {
-                Title = "Concurrent modification",
-                Detail = "The ticket was modified by another process. Please refresh and try again.",
-                Status = StatusCodes.Status409Conflict
-            }),
+            UpdateTicketStatusOutcome.TicketNotFound => this.TicketNotFound(),
+            UpdateTicketStatusOutcome.InvalidStatusTransition => this.TicketInvalidStatusTransition(updateStatusResult),
+            UpdateTicketStatusOutcome.ConcurrentModification => this.TicketConcurrentModification(),
 
             _ => throw new InvalidOperationException($"Unexpected outcome: {updateStatusResult.Outcome}")
         };
@@ -116,7 +95,7 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         ValidationResult validationResult = await validator.ValidateAsync(updateTicketAssigneeEmailDto, cancellationToken);
 
         if (!validationResult.IsValid)
-            return ValidationInvalidResult(validationResult);
+            return this.ValidationInvalidResult(validationResult);
 
         UpdateTicketAssigneeEmailResult updateAssigneeEmailResult = await _ticketService.UpdateTicketAssigneeEmailAsync(
             ticketId, updateTicketAssigneeEmailDto.AssigneeEmail!, cancellationToken);
@@ -124,19 +103,9 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         return updateAssigneeEmailResult.Outcome switch
         {
             UpdateTicketAssigneeEmailOutcome.AssigneeEmailSuccessfullyUpdated => updateAssigneeEmailResult.Ticket!,
-            UpdateTicketAssigneeEmailOutcome.TicketNotFound => NotFound(),
-            UpdateTicketAssigneeEmailOutcome.AssigneeEmailIsAlreadyFinal => Conflict(new ProblemDetails 
-            {
-                 Title = "Assignee email is already final",
-                 Detail = "The Assignee email cannot be updated as the status is already final",
-                 Status = StatusCodes.Status409Conflict
-            }),
-            UpdateTicketAssigneeEmailOutcome.ConcurrentModification => Conflict(new ProblemDetails 
-            {
-                Title = "Concurrent modification",
-                Detail = "The ticket was modified by another process. Please refresh and try again.",
-                Status = StatusCodes.Status409Conflict
-            }),
+            UpdateTicketAssigneeEmailOutcome.TicketNotFound => this.TicketNotFound(),
+            UpdateTicketAssigneeEmailOutcome.AssigneeEmailIsAlreadyFinal => this.TicketAssigneeEmailIsAlreadyFinal(),
+            UpdateTicketAssigneeEmailOutcome.ConcurrentModification => this.TicketConcurrentModification(),
 
             _ => throw new InvalidOperationException($"Unexpected outcome: {updateAssigneeEmailResult.Outcome}")
         };

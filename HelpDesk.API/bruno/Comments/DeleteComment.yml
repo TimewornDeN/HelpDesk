@@ -12,7 +12,7 @@ runtime:
   scripts:
     - type: tests
       code: |-
-        test("returns 204", function () {
+        test("returns 204 with no content", function () {
           expect(res.getStatus()).to.equal(204);
         });
 

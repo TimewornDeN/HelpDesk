@@ -173,8 +173,16 @@ public class CommentsControllerTests : IAsyncLifetime
             invalidComment,
             TestJsonOptions.Default, TestContext.Current.CancellationToken);
 
+        ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(createCommentResponse);
+
         // Assert
         createCommentResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        problemDetails.Should().NotBeNull();
+        problemDetails.Status.Should().Be(StatusCodes.Status400BadRequest);
+        problemDetails.Type.Should().NotBeNullOrWhiteSpace();
+        problemDetails.Extensions.Should().ContainKey("traceId");
+        problemDetails.Extensions["traceId"].Should().NotBeNull();
     }
 
     [Fact]
@@ -194,7 +202,11 @@ public class CommentsControllerTests : IAsyncLifetime
 
         problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Ticket not found");
+        problemDetails.Detail.Should().Be("No ticket could be found with this ID.");
         problemDetails.Status.Should().Be(StatusCodes.Status404NotFound);
+        problemDetails.Type.Should().NotBeNullOrWhiteSpace();
+        problemDetails.Extensions.Should().ContainKey("traceId");
+        problemDetails.Extensions["traceId"].Should().NotBeNull();
     }
     #endregion
 
@@ -240,9 +252,16 @@ public class CommentsControllerTests : IAsyncLifetime
 
         // Act
         using HttpResponseMessage getCommentsResponse = await RequestToGetComments(createdTicket.Id, commentQuery);
+        ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(getCommentsResponse);
 
         // Assert
         getCommentsResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        problemDetails.Should().NotBeNull();
+        problemDetails.Status.Should().Be(StatusCodes.Status400BadRequest);
+        problemDetails.Type.Should().NotBeNullOrWhiteSpace();
+        problemDetails.Extensions.Should().ContainKey("traceId");
+        problemDetails.Extensions["traceId"].Should().NotBeNull();
     }
 
     [Fact]
@@ -262,7 +281,11 @@ public class CommentsControllerTests : IAsyncLifetime
 
         problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Ticket not found");
+        problemDetails.Detail.Should().Be("No ticket could be found with this ID.");
         problemDetails.Status.Should().Be(StatusCodes.Status404NotFound);
+        problemDetails.Type.Should().NotBeNullOrWhiteSpace();
+        problemDetails.Extensions.Should().ContainKey("traceId");
+        problemDetails.Extensions["traceId"].Should().NotBeNull();
     }
 
     [Fact]
@@ -343,7 +366,11 @@ public class CommentsControllerTests : IAsyncLifetime
 
         problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Comment not found");
+        problemDetails.Detail.Should().Be("No comment could be found with this ID.");
         problemDetails.Status.Should().Be(StatusCodes.Status404NotFound);
+        problemDetails.Type.Should().NotBeNullOrWhiteSpace();
+        problemDetails.Extensions.Should().ContainKey("traceId");
+        problemDetails.Extensions["traceId"].Should().NotBeNull();
 
         returnedTicket.Should().BeEquivalentTo(createdTicket);
     }
@@ -373,7 +400,11 @@ public class CommentsControllerTests : IAsyncLifetime
 
         problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Comment not found");
+        problemDetails.Detail.Should().Be("No comment could be found with this ID.");
         problemDetails.Status.Should().Be(StatusCodes.Status404NotFound);
+        problemDetails.Type.Should().NotBeNullOrWhiteSpace();
+        problemDetails.Extensions.Should().ContainKey("traceId");
+        problemDetails.Extensions["traceId"].Should().NotBeNull();
 
         returnedTicket.Should().BeEquivalentTo(createdTicket);
     }
@@ -403,7 +434,11 @@ public class CommentsControllerTests : IAsyncLifetime
 
         problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Comment not found");
+        problemDetails.Detail.Should().Be("No comment could be found with this ID.");
         problemDetails.Status.Should().Be(StatusCodes.Status404NotFound);
+        problemDetails.Type.Should().NotBeNullOrWhiteSpace();
+        problemDetails.Extensions.Should().ContainKey("traceId");
+        problemDetails.Extensions["traceId"].Should().NotBeNull();
 
         returnedTicket1.CommentsCount.Should().Be(1);
 
@@ -435,7 +470,11 @@ public class CommentsControllerTests : IAsyncLifetime
 
         problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Ticket not found");
+        problemDetails.Detail.Should().Be("No ticket could be found with this ID.");
         problemDetails.Status.Should().Be(StatusCodes.Status404NotFound);
+        problemDetails.Type.Should().NotBeNullOrWhiteSpace();
+        problemDetails.Extensions.Should().ContainKey("traceId");
+        problemDetails.Extensions["traceId"].Should().NotBeNull();
 
         returnedTicket.CommentsCount.Should().Be(1);
     }
