@@ -10,6 +10,8 @@ namespace HelpDesk.API.Infrastructure.Persistence
 
         public DbSet<Comment> Comments => Set<Comment>();
 
+        public DbSet<TicketStatusChange> TicketStatusChanges => Set<TicketStatusChange>();
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(HelpDeskDbContext).Assembly);

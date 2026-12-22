@@ -216,7 +216,7 @@ public class CommentsControllerTests : IAsyncLifetime
     [InlineData(1000, 1)]
     [InlineData(1, 100)]
     [InlineData(1000, 100)]
-    public async Task GetComments_ShouldReturnComments_WhenQueryIsValidAndTicketExists(int page, int pageSize)
+    public async Task GetComments_ShouldReturnComments_WhenQueryIsValid(int page, int pageSize)
     {
         // Arrange
         ReturnTicketDto createdTicket = await CreateTicket();
@@ -238,11 +238,11 @@ public class CommentsControllerTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(0, 20)]
-    [InlineData(2001, 20)]
-    [InlineData(2, 0)]
-    [InlineData(2, 101)]
-    [InlineData(2001, 101)]
+    [InlineData(0, 10)]
+    [InlineData(1001, 10)]
+    [InlineData(1, 0)]
+    [InlineData(1, 101)]
+    [InlineData(1001, 101)]
     public async Task GetComments_ShouldReturnBadRequest_WhenQueryIsInvalid(int page, int pageSize) 
     {
         // Arrange
@@ -289,7 +289,7 @@ public class CommentsControllerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetComments_ShouldReturnComments_WhenQueryIsApplied() 
+    public async Task GetComments_ShouldReturnComments_WhenFiltersAreApplied() 
     {
         // Arrange
         ReturnTicketDto createdTicket = await CreateTicket();
@@ -315,11 +315,59 @@ public class CommentsControllerTests : IAsyncLifetime
 
         // Assert
         comments.Should().NotBeNull();
-        comments.Page.Should().Be(2);
-        comments.PageSize.Should().Be(1);
+        comments.Page.Should().Be(commentQuery.Page);
+        comments.PageSize.Should().Be(commentQuery.PageSize);
         comments.TotalCount.Should().Be(2);
         comments.Items.Count.Should().Be(1);
         comments.Items.Should().ContainEquivalentOf(createdComment2);
+    }
+
+    [Fact]
+    public async Task GetComments_ShouldReturnComments_WhenNoFiltersAreApplied() 
+    {
+        // Arrange
+        ReturnTicketDto createdTicket = await CreateTicket();
+
+        CommentQuery commentQuery = CreateCommentQuery();
+
+        CreateCommentDto createCommentDto1 = CreateValidCommentDto(1);
+        using HttpResponseMessage createCommentResponse1 = await RequestToCreateComment(createdTicket.Id, createCommentDto1);
+        createCommentResponse1.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
+
+        CreateCommentDto createCommentDto2 = CreateValidCommentDto(2);
+        using HttpResponseMessage createCommentResponse2 = await RequestToCreateComment(createdTicket.Id, createCommentDto2);
+        createCommentResponse2.StatusCode.Should().Be(HttpStatusCode.Created);
+        ReturnCommentDto? createdComment2 = await ReadFromJsonAsync<ReturnCommentDto>(createCommentResponse2);
+        createdComment2.Should().NotBeNull();
+
+        // Act
+        using HttpResponseMessage getCommentsResponse = await RequestToGetComments(createdTicket.Id, commentQuery);
+        getCommentsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        Paginator<ReturnCommentDto>? comments = await ReadFromJsonAsync<Paginator<ReturnCommentDto>>(getCommentsResponse);
+        comments.Should().NotBeNull();
+
+        ReturnCommentDto returnedComment1 = comments.Items.ElementAt(0);
+        ReturnCommentDto returnedComment2 = comments.Items.ElementAt(1);
+
+        // Assert
+        comments.Page.Should().Be(commentQuery.Page);
+        comments.PageSize.Should().Be(commentQuery.PageSize);
+        comments.TotalCount.Should().Be(2);
+        comments.Items.Count.Should().Be(2);
+
+        returnedComment1.Id.Should().NotBeEmpty();
+        returnedComment1.TicketId.Should().Be(createdTicket.Id);
+        returnedComment1.Author.Should().Be(createCommentDto1.Author);
+        returnedComment1.Text.Should().Be(createCommentDto1.Text);
+        returnedComment1.CreatedAt.Should().Be(createdTicket.CreatedAt);
+
+        returnedComment2.Id.Should().NotBeEmpty();
+        returnedComment2.TicketId.Should().Be(createdTicket.Id);
+        returnedComment2.Author.Should().Be(createCommentDto2.Author);
+        returnedComment2.Text.Should().Be(createCommentDto2.Text);
+        returnedComment2.CreatedAt.Should().Be(createdTicket.CreatedAt + TimeSpan.FromMinutes(5));
     }
     #endregion
 

@@ -103,6 +103,35 @@ namespace HelpDesk.API.Infrastructure.Persistence.Migrations
                     b.ToTable("Tickets");
                 });
 
+            modelBuilder.Entity("HelpDesk.API.Features.Tickets.TicketStatusChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("From")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("To")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TicketId", "ChangedAt");
+
+                    b.ToTable("TicketStatusChanges");
+                });
+
             modelBuilder.Entity("HelpDesk.API.Features.Comments.Comment", b =>
                 {
                     b.HasOne("HelpDesk.API.Features.Tickets.Ticket", "Ticket")
@@ -114,9 +143,22 @@ namespace HelpDesk.API.Infrastructure.Persistence.Migrations
                     b.Navigation("Ticket");
                 });
 
+            modelBuilder.Entity("HelpDesk.API.Features.Tickets.TicketStatusChange", b =>
+                {
+                    b.HasOne("HelpDesk.API.Features.Tickets.Ticket", "Ticket")
+                        .WithMany("TicketStatusChanges")
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Ticket");
+                });
+
             modelBuilder.Entity("HelpDesk.API.Features.Tickets.Ticket", b =>
                 {
                     b.Navigation("Comments");
+
+                    b.Navigation("TicketStatusChanges");
                 });
 #pragma warning restore 612, 618
         }

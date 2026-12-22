@@ -25,6 +25,8 @@ public class Ticket
 
     public ICollection<Comment> Comments { get; set; } = [];
 
+    public ICollection<TicketStatusChange> TicketStatusChanges { get; set; } = [];
+
 
     public uint Version { get; set; }
 }
