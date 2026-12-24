@@ -46,7 +46,7 @@ namespace HelpDesk.API.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TicketId", "CreatedAt");
+                    b.HasIndex("TicketId", "CreatedAt", "Id");
 
                     b.ToTable("Comments");
                 });
@@ -127,7 +127,7 @@ namespace HelpDesk.API.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TicketId", "ChangedAt");
+                    b.HasIndex("TicketId", "ChangedAt", "Id");
 
                     b.ToTable("TicketStatusChanges");
                 });

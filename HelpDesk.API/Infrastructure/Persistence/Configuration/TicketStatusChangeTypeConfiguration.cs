@@ -26,6 +26,6 @@ public class TicketStatusChangeTypeConfiguration : IEntityTypeConfiguration<Tick
             .HasMaxLength(20);
 
         builder
-            .HasIndex(ts => new { ts.TicketId, ts.ChangedAt });
+            .HasIndex(ts => new { ts.TicketId, ts.ChangedAt, ts.Id });
     }
 }

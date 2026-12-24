@@ -17,9 +17,6 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
     private Task<int> GetTicketCommentsCountAsync(Guid ticketId, CancellationToken cancellationToken)
         => _context.Comments.CountAsync(c => c.TicketId == ticketId, cancellationToken);
 
-    private Task<int> GetTicketTicketStatusChangesCountAsync(Guid ticketId, CancellationToken cancellationToken)
-        => _context.TicketStatusChanges.CountAsync(c => c.TicketId == ticketId, cancellationToken);
-
     public Task<ReturnTicketDto?> GetTicketByIdAsync(Guid ticketId, CancellationToken cancellationToken)
         => _context.Tickets
             .AsNoTracking()
@@ -115,7 +112,6 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
         ticket.UpdatedAt = utcNow;
 
         int commentsCount = await GetTicketCommentsCountAsync(ticketId, cancellationToken);
-        int ticketStatusChangesCount = await GetTicketTicketStatusChangesCountAsync(ticketId, cancellationToken);
 
         try
         {
@@ -153,7 +149,6 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
         ticket.UpdatedAt = utcNow;
 
         int commentsCount = await GetTicketCommentsCountAsync(ticketId, cancellationToken);
-        int ticketStatusChangesCount = await GetTicketTicketStatusChangesCountAsync(ticketId, cancellationToken);
 
         try
         {

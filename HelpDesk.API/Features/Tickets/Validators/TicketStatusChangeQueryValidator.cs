@@ -2,9 +2,9 @@
 
 namespace HelpDesk.API.Features.Tickets.Validators;
 
-public class TicketStatusHistoryQueryValidator : AbstractValidator<TicketStatusChangeQuery>
+public class TicketStatusChangeQueryValidator : AbstractValidator<TicketStatusChangeQuery>
 {
-    public TicketStatusHistoryQueryValidator()
+    public TicketStatusChangeQueryValidator()
     {
         RuleFor(x => x.Page)
             .GreaterThan(0)

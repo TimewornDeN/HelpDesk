@@ -38,7 +38,7 @@ builder.Services.AddSingleton<IValidator<UpdateTicketAssigneeEmailDto>, UpdateTi
 
 builder.Services.AddSingleton<IValidator<CreateCommentDto>, CreateCommentValidator>();
 builder.Services.AddSingleton<IValidator<CommentQuery>, CommentQueryValidator>();
-builder.Services.AddSingleton<IValidator<TicketStatusChangeQuery>, TicketStatusHistoryQueryValidator>();
+builder.Services.AddSingleton<IValidator<TicketStatusChangeQuery>, TicketStatusChangeQueryValidator>();
 
 builder.Services.AddTransient<StringEnumModelBinder<TicketStatus>>();
 builder.Services.AddTransient<StringEnumModelBinder<TicketPriority>>();

@@ -1,5 +1,5 @@
 info:
-  name: UpdateTicketStatus copy
+  name: GetTicketStatusHistory
   type: http
   seq: 6
 

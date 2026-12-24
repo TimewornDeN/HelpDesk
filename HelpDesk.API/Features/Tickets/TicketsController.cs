@@ -111,13 +111,13 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         };
     }
 
-    [HttpGet("{ticketId}/status-history")]
+    [HttpGet("{ticketId:guid}/status-history")]
     [ProducesResponseType<Paginator<ReturnTicketStatusChangeDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<Paginator<ReturnTicketStatusChangeDto>>> GetAllTicketStatusHistory(
         Guid ticketId, [FromQuery] TicketStatusChangeQuery ticketStatusHistoryQuery,
-        IValidator<TicketStatusChangeQuery> validator, CancellationToken cancellationToken) 
+        IValidator<TicketStatusChangeQuery> validator, CancellationToken cancellationToken)
     {
         ValidationResult validationResult = await validator.ValidateAsync(ticketStatusHistoryQuery, cancellationToken);
 

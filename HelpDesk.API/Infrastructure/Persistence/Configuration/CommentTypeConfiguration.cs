@@ -24,6 +24,6 @@ public class CommentTypeConfiguration : IEntityTypeConfiguration<Comment>
             .HasMaxLength(2000);
 
         builder
-            .HasIndex(c => new { c.TicketId, c.CreatedAt });
+            .HasIndex(c => new { c.TicketId, c.CreatedAt, c.Id });
     }
 }

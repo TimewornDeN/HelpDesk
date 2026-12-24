@@ -2,6 +2,7 @@
 using HelpDesk.API.Common;
 using HelpDesk.API.Features.Tickets;
 using HelpDesk.API.Features.Tickets.Contracts;
+using HelpDesk.API.Mappings;
 using HelpDesk.Tests.Customisation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
@@ -332,6 +333,12 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         UpdateTicketStatusResult updateTicketStatus = await UpdateTicketStatusAsync(createdTicket.Id, to);
         ReturnTicketDto? returnedTicket = updateTicketStatus.Ticket;
 
+        await using var actContext = _fixture.CreateContext();
+        ReturnTicketStatusChangeDto? returnedTicketStatusChangeDto = await actContext.TicketStatusChanges
+            .Where(ts => ts.TicketId == createdTicket.Id)
+            .Select(TicketStatusChangeMappings.MapToReturnTicketStatusChangeDtoExpression)
+            .FirstOrDefaultAsync(TestContext.Current.CancellationToken);
+
         int ticketsCount = await GetTicketsCountInDatabase();
 
         int ticketStatusChangesCount = await GetTicketStatusChangesCountInDatabase();
@@ -356,6 +363,13 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         returnedTicket.UpdatedAt.Should().BeAfter(returnedTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().Be(createdTicket.CreatedAt + TimeSpan.FromMinutes(5));
         returnedTicket.CommentsCount.Should().Be(0);
+
+        returnedTicketStatusChangeDto.Should().NotBeNull();
+        returnedTicketStatusChangeDto.Id.Should().NotBeEmpty();
+        returnedTicketStatusChangeDto.From.Should().Be(from);
+        returnedTicketStatusChangeDto.To.Should().Be(to);
+        returnedTicketStatusChangeDto.ChangedAt.Should().Be(returnedTicket.UpdatedAt);
+        returnedTicketStatusChangeDto.ChangedAt.Should().Be(returnedTicket.CreatedAt + TimeSpan.FromMinutes(5));
 
         ticketsCount.Should().Be(1);
 
