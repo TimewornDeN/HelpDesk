@@ -21,4 +21,6 @@ public class ReturnTicketDto
     public DateTimeOffset UpdatedAt { get; set; }
 
     public int CommentsCount { get; set; }
+
+    public int StatusChangesCount { get; set; }
 }

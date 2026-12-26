@@ -96,34 +96,50 @@ public class CommentsControllerTests : IAsyncLifetime
     private Task<HttpResponseMessage> RequestToDeleteComment(Guid ticketId, Guid commentId)
         => _client.DeleteAsync($"/api/tickets/{ticketId}/comments/{commentId}", TestContext.Current.CancellationToken);
 
-    private async Task<ReturnTicketDto> CreateTicket(int ticketNum = 1, TicketPriority ticketPriority = TicketPriority.Medium)
+    private async Task<ReturnTicketDto> CreateTicketAsync(int ticketNum = 1, TicketPriority ticketPriority = TicketPriority.Medium)
     {
-        using HttpResponseMessage response = await _client.PostAsJsonAsync("/api/tickets", new CreateTicketDto
+        var createTicketDto = new CreateTicketDto
         {
             Title = $"Test Ticket {ticketNum}",
-            Description = $"This is a test ticket num: {ticketNum}.",
+            Description = $"This is a test createdTicket num: {ticketNum}.",
             ReporterEmail = $"example{ticketNum}@example.com",
             Priority = ticketPriority
-        }, TestJsonOptions.Default, TestContext.Current.CancellationToken);
-        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        };
 
-        ReturnTicketDto? ticket = await response.Content.ReadFromJsonAsync<ReturnTicketDto>(
-            TestJsonOptions.Default, TestContext.Current.CancellationToken);
-        ticket.Should().NotBeNull();
+        using HttpResponseMessage createTicketResponse = await _client.PostAsJsonAsync("/api/tickets",
+            createTicketDto,
+            TestJsonOptions.Default,
+            TestContext.Current.CancellationToken);
+        createTicketResponse.StatusCode.Should().Be(HttpStatusCode.Created);
 
-        return ticket;
+        ReturnTicketDto? createdTicket = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse);
+        createdTicket.Should().NotBeNull();
+
+        return createdTicket;
     }
 
-    private async Task<ReturnTicketDto> GetTicketById(Guid ticketId) 
+    private async Task<ReturnTicketDto> GetTicketByIdAsync(Guid ticketId) 
     {
-        using HttpResponseMessage response = await _client.GetAsync($"/api/tickets/{ticketId}", TestContext.Current.CancellationToken);
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        using HttpResponseMessage getTicketByIdResponse = await _client.GetAsync($"/api/tickets/{ticketId}", TestContext.Current.CancellationToken);
+        getTicketByIdResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        ReturnTicketDto? ticket = await response.Content.ReadFromJsonAsync<ReturnTicketDto>(
-            TestJsonOptions.Default, TestContext.Current.CancellationToken);
-        ticket.Should().NotBeNull();
+        ReturnTicketDto? returnedTicket = await ReadFromJsonAsync<ReturnTicketDto>(getTicketByIdResponse);
+        returnedTicket.Should().NotBeNull();
 
-        return ticket;
+        return returnedTicket;
+    }
+
+    private async Task<ReturnCommentDto> CreateCommentInTicketAsync(Guid ticketId, int commentNum = 1) 
+    {
+        CreateCommentDto createCommentDto = CreateValidCommentDto(commentNum);
+
+        using HttpResponseMessage createCommentResponse = await RequestToCreateComment(ticketId, createCommentDto);
+        createCommentResponse.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        ReturnCommentDto? createdComment = await ReadFromJsonAsync<ReturnCommentDto>(createCommentResponse);
+        createdComment.Should().NotBeNull();
+
+        return createdComment;
     }
     #endregion
 
@@ -139,7 +155,9 @@ public class CommentsControllerTests : IAsyncLifetime
             Text = text
         };
 
-        ReturnTicketDto createdTicket = await CreateTicket();
+        ReturnTicketDto createdTicket = await CreateTicketAsync();
+
+        FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
 
         // Act
         using HttpResponseMessage createCommentResponse = await RequestToCreateComment(createdTicket.Id, createCommentDto);
@@ -151,7 +169,7 @@ public class CommentsControllerTests : IAsyncLifetime
         createdComment.TicketId.Should().Be(createdTicket.Id);
         createdComment.Author.Should().Be(createCommentDto.Author);
         createdComment.Text.Should().Be(createCommentDto.Text);
-        createdComment.CreatedAt.Should().Be(FakeTimeProvider.GetUtcNow());
+        createdComment.CreatedAt.Should().Be(createdTicket.CreatedAt + TimeSpan.FromMinutes(5));
     }
 
     [Theory]
@@ -165,13 +183,14 @@ public class CommentsControllerTests : IAsyncLifetime
             Text = text
         };
 
-        ReturnTicketDto createdTicket = await CreateTicket();
+        ReturnTicketDto createdTicket = await CreateTicketAsync();
 
         // Act
         using HttpResponseMessage createCommentResponse = await _client.PostAsJsonAsync(
             $"/api/tickets/{createdTicket.Id}/comments",
             invalidComment,
-            TestJsonOptions.Default, TestContext.Current.CancellationToken);
+            TestJsonOptions.Default,
+            TestContext.Current.CancellationToken);
 
         ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(createCommentResponse);
 
@@ -219,7 +238,7 @@ public class CommentsControllerTests : IAsyncLifetime
     public async Task GetComments_ShouldReturnComments_WhenQueryIsValid(int page, int pageSize)
     {
         // Arrange
-        ReturnTicketDto createdTicket = await CreateTicket();
+        ReturnTicketDto createdTicket = await CreateTicketAsync();
 
         CommentQuery commentQuery = CreateCommentQuery(page, pageSize);
 
@@ -246,7 +265,7 @@ public class CommentsControllerTests : IAsyncLifetime
     public async Task GetComments_ShouldReturnBadRequest_WhenQueryIsInvalid(int page, int pageSize) 
     {
         // Arrange
-        ReturnTicketDto createdTicket = await CreateTicket();
+        ReturnTicketDto createdTicket = await CreateTicketAsync();
 
         CommentQuery commentQuery = CreateCommentQuery(page, pageSize);
 
@@ -289,24 +308,18 @@ public class CommentsControllerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetComments_ShouldReturnComments_WhenFiltersAreApplied() 
+    public async Task GetComments_ShouldReturnComments_WhenFiltersIsApplied() 
     {
         // Arrange
-        ReturnTicketDto createdTicket = await CreateTicket();
+        ReturnTicketDto createdTicket = await CreateTicketAsync();
 
         CommentQuery commentQuery = CreateCommentQuery(2, 1);
 
-        CreateCommentDto createCommentDto1 = CreateValidCommentDto(1);
-        using HttpResponseMessage createCommentResponse1 = await RequestToCreateComment(createdTicket.Id, createCommentDto1);
-        createCommentResponse1.StatusCode.Should().Be(HttpStatusCode.Created);
+        _ = await CreateCommentInTicketAsync(createdTicket.Id, 1);
 
         FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
 
-        CreateCommentDto createCommentDto2 = CreateValidCommentDto(2);
-        using HttpResponseMessage createCommentResponse2 = await RequestToCreateComment(createdTicket.Id, createCommentDto2);
-        createCommentResponse2.StatusCode.Should().Be(HttpStatusCode.Created);
-        ReturnCommentDto? createdComment2 = await ReadFromJsonAsync<ReturnCommentDto>(createCommentResponse2);
-        createdComment2.Should().NotBeNull();
+        ReturnCommentDto createdComment2 = await CreateCommentInTicketAsync(createdTicket.Id, 2);
 
         // Act
         using HttpResponseMessage getCommentsResponse = await RequestToGetComments(createdTicket.Id, commentQuery);
@@ -326,21 +339,15 @@ public class CommentsControllerTests : IAsyncLifetime
     public async Task GetComments_ShouldReturnComments_WhenNoFiltersAreApplied() 
     {
         // Arrange
-        ReturnTicketDto createdTicket = await CreateTicket();
+        ReturnTicketDto createdTicket = await CreateTicketAsync();
 
         CommentQuery commentQuery = CreateCommentQuery();
 
-        CreateCommentDto createCommentDto1 = CreateValidCommentDto(1);
-        using HttpResponseMessage createCommentResponse1 = await RequestToCreateComment(createdTicket.Id, createCommentDto1);
-        createCommentResponse1.StatusCode.Should().Be(HttpStatusCode.Created);
+        ReturnCommentDto createdComment1 = await CreateCommentInTicketAsync(createdTicket.Id, 1);
 
         FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
 
-        CreateCommentDto createCommentDto2 = CreateValidCommentDto(2);
-        using HttpResponseMessage createCommentResponse2 = await RequestToCreateComment(createdTicket.Id, createCommentDto2);
-        createCommentResponse2.StatusCode.Should().Be(HttpStatusCode.Created);
-        ReturnCommentDto? createdComment2 = await ReadFromJsonAsync<ReturnCommentDto>(createCommentResponse2);
-        createdComment2.Should().NotBeNull();
+        ReturnCommentDto createdComment2 = await CreateCommentInTicketAsync(createdTicket.Id, 2);
 
         // Act
         using HttpResponseMessage getCommentsResponse = await RequestToGetComments(createdTicket.Id, commentQuery);
@@ -359,14 +366,14 @@ public class CommentsControllerTests : IAsyncLifetime
 
         returnedComment1.Id.Should().NotBeEmpty();
         returnedComment1.TicketId.Should().Be(createdTicket.Id);
-        returnedComment1.Author.Should().Be(createCommentDto1.Author);
-        returnedComment1.Text.Should().Be(createCommentDto1.Text);
+        returnedComment1.Author.Should().Be(createdComment1.Author);
+        returnedComment1.Text.Should().Be(createdComment1.Text);
         returnedComment1.CreatedAt.Should().Be(createdTicket.CreatedAt);
 
         returnedComment2.Id.Should().NotBeEmpty();
         returnedComment2.TicketId.Should().Be(createdTicket.Id);
-        returnedComment2.Author.Should().Be(createCommentDto2.Author);
-        returnedComment2.Text.Should().Be(createCommentDto2.Text);
+        returnedComment2.Author.Should().Be(createdComment2.Author);
+        returnedComment2.Text.Should().Be(createdComment2.Text);
         returnedComment2.CreatedAt.Should().Be(createdTicket.CreatedAt + TimeSpan.FromMinutes(5));
     }
     #endregion
@@ -376,18 +383,14 @@ public class CommentsControllerTests : IAsyncLifetime
     public async Task DeleteComment_ShouldReturnNoContent_WhenCommentIsDeleted() 
     {
         // Arrange
-        ReturnTicketDto createdTicket = await CreateTicket();
+        ReturnTicketDto createdTicket = await CreateTicketAsync();
 
-        CreateCommentDto createCommentDto = CreateValidCommentDto();
-        using HttpResponseMessage createCommentResponse = await RequestToCreateComment(createdTicket.Id, createCommentDto);
-        createCommentResponse.StatusCode.Should().Be(HttpStatusCode.Created);
-        ReturnCommentDto? createdComment = await ReadFromJsonAsync<ReturnCommentDto>(createCommentResponse);
-        createdComment.Should().NotBeNull();
+        ReturnCommentDto createdComment = await CreateCommentInTicketAsync(createdTicket.Id);
 
         // Act
         using HttpResponseMessage deleteCommentResponse = await RequestToDeleteComment(createdTicket.Id, createdComment.Id);
 
-        ReturnTicketDto returnedTicket = await GetTicketById(createdTicket.Id);
+        ReturnTicketDto returnedTicket = await GetTicketByIdAsync(createdTicket.Id);
 
         // Assert
         deleteCommentResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -399,7 +402,7 @@ public class CommentsControllerTests : IAsyncLifetime
     public async Task DeleteComment_ShouldReturnNotFound_WhenCommentDoesNotExist() 
     {
         // Arrange
-        ReturnTicketDto createdTicket = await CreateTicket();
+        ReturnTicketDto createdTicket = await CreateTicketAsync();
 
         Guid nonExistentCommentId = Guid.NewGuid();
 
@@ -407,7 +410,7 @@ public class CommentsControllerTests : IAsyncLifetime
         using HttpResponseMessage deleteCommentResponse = await RequestToDeleteComment(createdTicket.Id, nonExistentCommentId);
         ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(deleteCommentResponse);
 
-        ReturnTicketDto returnedTicket = await GetTicketById(createdTicket.Id);
+        ReturnTicketDto returnedTicket = await GetTicketByIdAsync(createdTicket.Id);
 
         // Assert
         deleteCommentResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -427,25 +430,21 @@ public class CommentsControllerTests : IAsyncLifetime
     public async Task DeleteComment_ShouldReturnNotFound_WhenCommentIsAlreadyDeleted()
     {
         // Arrange
-        ReturnTicketDto createdTicket = await CreateTicket();
+        ReturnTicketDto createdTicket = await CreateTicketAsync();
 
-        CreateCommentDto createCommentDto = CreateValidCommentDto();
-        using HttpResponseMessage createCommentResponse = await RequestToCreateComment(createdTicket.Id, createCommentDto);
-        createCommentResponse.StatusCode.Should().Be(HttpStatusCode.Created);
-        ReturnCommentDto? createdComment = await ReadFromJsonAsync<ReturnCommentDto>(createCommentResponse);
-        createdComment.Should().NotBeNull();
+        ReturnCommentDto createdComment = await CreateCommentInTicketAsync(createdTicket.Id);
 
         // Act
         using HttpResponseMessage deleteCommentResponse1 = await RequestToDeleteComment(createdTicket.Id, createdComment.Id);
         deleteCommentResponse1.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
         using HttpResponseMessage deleteCommentResponse2 = await RequestToDeleteComment(createdTicket.Id, createdComment.Id);
+        deleteCommentResponse2.StatusCode.Should().Be(HttpStatusCode.NotFound);
         ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(deleteCommentResponse2);
 
-        ReturnTicketDto returnedTicket = await GetTicketById(createdTicket.Id);
+        ReturnTicketDto returnedTicket = await GetTicketByIdAsync(createdTicket.Id);
 
         // Assert
-        deleteCommentResponse2.StatusCode.Should().Be(HttpStatusCode.NotFound);
-
         problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Comment not found");
         problemDetails.Detail.Should().Be("No comment could be found with this ID.");
@@ -461,21 +460,17 @@ public class CommentsControllerTests : IAsyncLifetime
     public async Task DeleteComment_ShouldReturnNotFound_WhenTicketDoesNotRelateToThisComment()
     {
         // Arrange
-        ReturnTicketDto createdTicket1 = await CreateTicket(1);
-        ReturnTicketDto createdTicket2 = await CreateTicket(2);
+        ReturnTicketDto createdTicket1 = await CreateTicketAsync(1);
+        ReturnTicketDto createdTicket2 = await CreateTicketAsync(2);
 
-        CreateCommentDto createCommentDto = CreateValidCommentDto();
-        using HttpResponseMessage createCommentResponse = await RequestToCreateComment(createdTicket1.Id, createCommentDto);
-        createCommentResponse.StatusCode.Should().Be(HttpStatusCode.Created);
-        ReturnCommentDto? createdComment = await ReadFromJsonAsync<ReturnCommentDto>(createCommentResponse);
-        createdComment.Should().NotBeNull();
+        ReturnCommentDto createdComment = await CreateCommentInTicketAsync(createdTicket1.Id);
 
         // Act
         using HttpResponseMessage deleteCommentResponse = await RequestToDeleteComment(createdTicket2.Id, createdComment.Id);
         ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(deleteCommentResponse);
 
-        ReturnTicketDto returnedTicket1 = await GetTicketById(createdTicket1.Id);
-        ReturnTicketDto returnedTicket2 = await GetTicketById(createdTicket2.Id);
+        ReturnTicketDto returnedTicket1 = await GetTicketByIdAsync(createdTicket1.Id);
+        ReturnTicketDto returnedTicket2 = await GetTicketByIdAsync(createdTicket2.Id);
 
         // Assert
         deleteCommentResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -497,21 +492,17 @@ public class CommentsControllerTests : IAsyncLifetime
     public async Task DeleteComment_ShouldReturnNotFound_WhenTicketDoesNotExist() 
     {
         // Arrange
-        ReturnTicketDto createdTicket = await CreateTicket();
+        ReturnTicketDto createdTicket = await CreateTicketAsync();
 
         Guid nonExistentTicketId = Guid.NewGuid();
 
-        CreateCommentDto createCommentDto = CreateValidCommentDto();
-        using HttpResponseMessage createCommentResponse = await RequestToCreateComment(createdTicket.Id, createCommentDto);
-        createCommentResponse.StatusCode.Should().Be(HttpStatusCode.Created);
-        ReturnCommentDto? createdComment = await ReadFromJsonAsync<ReturnCommentDto>(createCommentResponse);
-        createdComment.Should().NotBeNull();
+        ReturnCommentDto createdComment = await CreateCommentInTicketAsync(createdTicket.Id);
 
         // Act
         using HttpResponseMessage deleteCommentResponse = await RequestToDeleteComment(nonExistentTicketId, createdComment.Id);
         ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(deleteCommentResponse);
 
-        ReturnTicketDto returnedTicket = await GetTicketById(createdTicket.Id);
+        ReturnTicketDto returnedTicket = await GetTicketByIdAsync(createdTicket.Id);
 
         // Assert
         deleteCommentResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);

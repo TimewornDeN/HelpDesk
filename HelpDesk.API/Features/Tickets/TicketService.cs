@@ -8,14 +8,21 @@ namespace HelpDesk.API.Features.Tickets;
 
 public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider) : ITicketService
 {
+    private record TicketCounts(int CommentsCount, int StatusChangesCount);
+
     private readonly HelpDeskDbContext _context = context;
     private readonly TimeProvider _timeProvider = timeProvider;
 
     private Task<bool> IsTicketExist(Guid ticketId, CancellationToken cancellationToken)
         => _context.Tickets.AnyAsync(t => t.Id == ticketId, cancellationToken);
 
-    private Task<int> GetTicketCommentsCountAsync(Guid ticketId, CancellationToken cancellationToken)
-        => _context.Comments.CountAsync(c => c.TicketId == ticketId, cancellationToken);
+    private Task<TicketCounts> GetTicketCountsAsync(Guid ticketId, CancellationToken cancellationToken)
+        => _context.Tickets
+            .Where(t => t.Id == ticketId)
+            .Select(t => new TicketCounts(
+                CommentsCount: t.Comments.Count(),
+                StatusChangesCount: t.TicketStatusChanges.Count()))
+            .FirstAsync(cancellationToken);
 
     public Task<ReturnTicketDto?> GetTicketByIdAsync(Guid ticketId, CancellationToken cancellationToken)
         => _context.Tickets
@@ -24,7 +31,8 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
             .Select(TicketMappings.MapToReturnTicketDtoExpression)
             .FirstOrDefaultAsync(cancellationToken);
 
-    public async Task<ReturnTicketDto> CreateTicketAsync(CreateTicketDto createTicketDto, CancellationToken cancellationToken)
+    public async Task<ReturnTicketDto> CreateTicketAsync(
+        CreateTicketDto createTicketDto, CancellationToken cancellationToken)
     {
         DateTimeOffset utcNow = _timeProvider.GetUtcNow();
 
@@ -45,9 +53,13 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
         return TicketMappings.MapToReturnTicketDto(createdTicket);
     }
 
-    public async Task<Paginator<ReturnTicketDto>> GetAllTicketsAsync(TicketQuery ticketQuery, CancellationToken cancellationToken)
+    public async Task<Paginator<ReturnTicketDto>> GetAllTicketsAsync(
+        TicketQuery ticketQuery, CancellationToken cancellationToken)
     {
-        IQueryable<Ticket> ticketsQuery = _context.Tickets.AsNoTracking();
+        IQueryable<Ticket> ticketsQuery = _context.Tickets
+            .AsNoTracking()
+            .OrderByDescending(t => t.CreatedAt)
+            .ThenBy(t => t.Id);
 
         if (ticketQuery.Status.HasValue)
         {
@@ -64,8 +76,6 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
             ticketsQuery = ticketsQuery.Where(t => t.AssigneeEmail == ticketQuery.Assignee);
         }
 
-        ticketsQuery = ticketsQuery.OrderByDescending(t => t.CreatedAt).ThenBy(t => t.Id);
-
         int totalCount = await ticketsQuery.CountAsync(cancellationToken);
 
         return new Paginator<ReturnTicketDto>
@@ -81,7 +91,8 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
         };
     }
 
-    public async Task<UpdateTicketStatusResult> UpdateTicketStatusAsync(Guid ticketId, TicketStatus status, CancellationToken cancellationToken)
+    public async Task<UpdateTicketStatusResult> UpdateTicketStatusAsync(
+        Guid ticketId, TicketStatus status, CancellationToken cancellationToken)
     {
         Ticket? ticket = await _context.Tickets.FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
 
@@ -111,7 +122,7 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
         ticket.Status = status;
         ticket.UpdatedAt = utcNow;
 
-        int commentsCount = await GetTicketCommentsCountAsync(ticketId, cancellationToken);
+        TicketCounts ticketCounts = await GetTicketCountsAsync(ticket.Id, cancellationToken);
 
         try
         {
@@ -123,7 +134,8 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
         }
 
         ReturnTicketDto dto = TicketMappings.MapToReturnTicketDto(ticket);
-        dto.CommentsCount = commentsCount;
+        dto.CommentsCount = ticketCounts.CommentsCount;
+        dto.StatusChangesCount = ticketCounts.StatusChangesCount + 1;
 
         return UpdateTicketStatusResult.StatusSuccessfullyUpdated(dto);
     }
@@ -148,7 +160,7 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
         ticket.AssigneeEmail = assigneeEmail;
         ticket.UpdatedAt = utcNow;
 
-        int commentsCount = await GetTicketCommentsCountAsync(ticketId, cancellationToken);
+        TicketCounts ticketCounts = await GetTicketCountsAsync(ticket.Id, cancellationToken);
 
         try
         {
@@ -160,13 +172,14 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
         }
 
         ReturnTicketDto dto = TicketMappings.MapToReturnTicketDto(ticket);
-        dto.CommentsCount = commentsCount;
+        dto.CommentsCount = ticketCounts.CommentsCount;
+        dto.StatusChangesCount = ticketCounts.StatusChangesCount;
 
         return UpdateTicketAssigneeEmailResult.AssigneeEmailSuccessfullyUpdated(dto);
     }
 
     public async Task<Paginator<ReturnTicketStatusChangeDto>?> GetAllTicketStatusHistoryAsync(
-        Guid ticketId, TicketStatusChangeQuery ticketStatusHistoryQuery, CancellationToken cancellationToken)
+        Guid ticketId, TicketStatusChangeQuery ticketStatusChangeQuery, CancellationToken cancellationToken)
     {
         if (!await IsTicketExist(ticketId, cancellationToken))
         {
@@ -174,22 +187,22 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
         }
 
         IQueryable<TicketStatusChange> ticketStatusChangesQuery = _context.TicketStatusChanges
+            .AsNoTracking()
             .Where(ts => ts.TicketId == ticketId)
-            .AsNoTracking();
-
-        ticketStatusChangesQuery = ticketStatusChangesQuery.OrderBy(ts => ts.ChangedAt).ThenBy(ts => ts.Id);
+            .OrderBy(ts => ts.ChangedAt)
+            .ThenBy(ts => ts.Id);
 
         int totalCount = await ticketStatusChangesQuery.CountAsync(cancellationToken);
 
         return new Paginator<ReturnTicketStatusChangeDto>
         {
-            Page = ticketStatusHistoryQuery.Page,
-            PageSize = ticketStatusHistoryQuery.PageSize,
+            Page = ticketStatusChangeQuery.Page,
+            PageSize = ticketStatusChangeQuery.PageSize,
             TotalCount = totalCount,
             Items = await ticketStatusChangesQuery
                 .Select(TicketStatusChangeMappings.MapToReturnTicketStatusChangeDtoExpression)
-                .Skip((ticketStatusHistoryQuery.Page - 1) * ticketStatusHistoryQuery.PageSize)
-                .Take(ticketStatusHistoryQuery.PageSize)
+                .Skip((ticketStatusChangeQuery.Page - 1) * ticketStatusChangeQuery.PageSize)
+                .Take(ticketStatusChangeQuery.PageSize)
                 .ToListAsync(cancellationToken)
         };
     }

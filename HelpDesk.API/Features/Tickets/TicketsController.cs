@@ -116,16 +116,16 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<Paginator<ReturnTicketStatusChangeDto>>> GetAllTicketStatusHistory(
-        Guid ticketId, [FromQuery] TicketStatusChangeQuery ticketStatusHistoryQuery,
+        Guid ticketId, [FromQuery] TicketStatusChangeQuery ticketStatusChangeQuery,
         IValidator<TicketStatusChangeQuery> validator, CancellationToken cancellationToken)
     {
-        ValidationResult validationResult = await validator.ValidateAsync(ticketStatusHistoryQuery, cancellationToken);
+        ValidationResult validationResult = await validator.ValidateAsync(ticketStatusChangeQuery, cancellationToken);
 
         if (!validationResult.IsValid)
             return this.ValidationInvalidResult(validationResult);
 
         Paginator<ReturnTicketStatusChangeDto>? allTicketStatusHistory = await _ticketService.GetAllTicketStatusHistoryAsync(
-            ticketId, ticketStatusHistoryQuery, cancellationToken);
+            ticketId, ticketStatusChangeQuery, cancellationToken);
 
         return allTicketStatusHistory is null
             ? this.TicketNotFound()

@@ -8,5 +8,5 @@ public class CreateTicketDto
 
     public string ReporterEmail { get; set; } = string.Empty;
 
-    public TicketPriority? Priority { get; set; } = null;
+    public TicketPriority? Priority { get; set; }
 }

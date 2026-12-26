@@ -170,7 +170,7 @@ public class CommentServiceTests(PostgresFixture fixture) : IAsyncLifetime
 
     #region GetCommentsAsync Tests
     [Fact]
-    public async Task GetCommentsAsync_ShouldReturnComments_WhenQueryIsDefaultAndTicketExists()
+    public async Task GetCommentsAsync_ShouldReturnComments_WhenNoFiltersIsApplied()
     {
         // Arrange
         ReturnTicketDto createdTicket = await CreateTicketInDatabase();
@@ -205,7 +205,7 @@ public class CommentServiceTests(PostgresFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetCommentsAsync_ShouldReturnComments_WhenQueryIsAppliedAndTicketExists()
+    public async Task GetCommentsAsync_ShouldReturnComments_WhenFiltersIsApplied()
     {
         // Arrange
         ReturnTicketDto createdTicket = await CreateTicketInDatabase();

@@ -17,9 +17,11 @@ public class TicketMappings
         Status = t.Status,
         CreatedAt = t.CreatedAt,
         UpdatedAt = t.UpdatedAt,
-        CommentsCount = t.Comments.Count
+        CommentsCount = t.Comments.Count,
+        StatusChangesCount = t.TicketStatusChanges.Count
     };
 
     // CommentsCount is 0 here because Comments is not loaded; callers that return an existing ticket must set it from the database.
+    // StatusChangesCount is 0 here because StatusChanges is not loaded; callers that return an existing ticket must set it from the database.
     public static readonly Func<Ticket, ReturnTicketDto> MapToReturnTicketDto = MapToReturnTicketDtoExpression.Compile();
 }
