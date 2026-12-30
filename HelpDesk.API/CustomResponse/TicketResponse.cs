@@ -1,9 +1,11 @@
-﻿using HelpDesk.API.Features.Tickets;
+﻿using HelpDesk.API.Common;
+using HelpDesk.API.Features.Tickets;
+using HelpDesk.API.Features.Tickets.Contracts;
 using Microsoft.AspNetCore.Mvc;
 
-namespace HelpDesk.API.CustomProblemDetails;
+namespace HelpDesk.API.CustomResponse;
 
-public static class TicketProblemResults
+public static class TicketResponse
 {
     public static ActionResult TicketNotFound(this ControllerBase controller)
         => controller.Problem(
@@ -17,10 +19,10 @@ public static class TicketProblemResults
             detail: "The ticket was modified by another process. Please refresh and try again.",
             statusCode: StatusCodes.Status409Conflict);
 
-    public static ActionResult TicketAssigneeEmailIsAlreadyFinal(this ControllerBase controller)
+    public static ActionResult TicketStatusIsClosed(this ControllerBase controller)
         => controller.Problem(
-            title: "Assignee email is already final",
-            detail: "The Assignee email cannot be updated as the status is already final.",
+            title: "Ticket status is closed",
+            detail: "The ticket cannot be updated because its status is closed.",
             statusCode: StatusCodes.Status409Conflict);
 
     public static ActionResult TicketInvalidStatusTransition(this ControllerBase controller, UpdateTicketStatusResult updateStatusResult)
@@ -32,4 +34,16 @@ public static class TicketProblemResults
             {
                 ["availableTransitions"] = updateStatusResult.AvailableTransitions
             });
+
+    public static ActionResult TicketPreconditionFailed(this ControllerBase controller)
+        => controller.Problem(
+            title: "Ticket precondition failed",
+            detail: "The ticket has changed. Reload it before updating.",
+            statusCode: StatusCodes.Status412PreconditionFailed);
+
+    public static ActionResult TicketWithETag(this ControllerBase controller, VersionedResult<ReturnTicketDto> versionedReturnedTicketResult) 
+    {
+        controller.Response.Headers.ETag = ETagHelper.Generate(versionedReturnedTicketResult.Version);
+        return controller.Ok(versionedReturnedTicketResult.Item);
+    }
 }

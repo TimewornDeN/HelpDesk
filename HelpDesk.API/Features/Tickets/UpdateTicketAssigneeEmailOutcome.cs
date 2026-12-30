@@ -4,6 +4,6 @@ public enum UpdateTicketAssigneeEmailOutcome
 {
     AssigneeEmailSuccessfullyUpdated,
     TicketNotFound,
-    AssigneeEmailIsAlreadyFinal,
+    TicketStatusIsClosed,
     ConcurrentModification
 }

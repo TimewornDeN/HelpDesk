@@ -24,12 +24,27 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
                 StatusChangesCount: t.TicketStatusChanges.Count()))
             .FirstAsync(cancellationToken);
 
-    public Task<ReturnTicketDto?> GetTicketByIdAsync(Guid ticketId, CancellationToken cancellationToken)
-        => _context.Tickets
+    public async Task<VersionedResult<ReturnTicketDto>?> GetTicketByIdAsync(Guid ticketId, CancellationToken cancellationToken) 
+    {
+        Ticket? ticket = await _context.Tickets
             .AsNoTracking()
-            .Where(t => t.Id == ticketId)
-            .Select(TicketMappings.MapToReturnTicketDtoExpression)
-            .FirstOrDefaultAsync(cancellationToken);
+            .FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
+
+        if (ticket is null) 
+        {
+            return null;
+        }
+
+        TicketCounts ticketCounts = await GetTicketCountsAsync(ticket.Id, cancellationToken);
+
+        ReturnTicketDto dto = TicketMappings.MapToReturnTicketDto(ticket);
+        dto.CommentsCount = ticketCounts.CommentsCount;
+        dto.StatusChangesCount = ticketCounts.StatusChangesCount;
+
+        return new VersionedResult<ReturnTicketDto>(
+               Item: dto,
+               Version: ticket.Version);
+    }
 
     public async Task<ReturnTicketDto> CreateTicketAsync(
         CreateTicketDto createTicketDto, CancellationToken cancellationToken)
@@ -89,6 +104,53 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
                 .Take(ticketQuery.PageSize)
                 .ToListAsync(cancellationToken)
         };
+    }
+
+    public async Task<UpdateTicketResult> UpdateTicketAsync(
+        Guid ticketId, UpdateTicketDto updateTicketDto, string ifMatch, CancellationToken cancellationToken)
+    {
+        Ticket? ticket = await _context.Tickets.FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
+
+        if (ticket is null)
+        {
+            return UpdateTicketResult.TicketNotFound();
+        }
+
+        if (ticket.Status is TicketStatus.Closed) 
+        {
+            return UpdateTicketResult.TicketStatusIsClosed();
+        }
+
+        string currentETag = ETagHelper.Generate(ticket.Version);
+
+        if (!string.Equals(ifMatch, currentETag, StringComparison.Ordinal))
+        {
+            return UpdateTicketResult.PreconditionFailed();
+        }
+
+        ticket.Title = updateTicketDto.Title;
+        ticket.Description = updateTicketDto.Description;
+        ticket.Priority = updateTicketDto.Priority!.Value;
+        ticket.UpdatedAt = _timeProvider.GetUtcNow();
+
+        TicketCounts ticketCounts = await GetTicketCountsAsync(ticket.Id, cancellationToken);
+
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return UpdateTicketResult.ConcurrentModification();
+        }
+
+        ReturnTicketDto dto = TicketMappings.MapToReturnTicketDto(ticket);
+        dto.CommentsCount = ticketCounts.CommentsCount;
+        dto.StatusChangesCount = ticketCounts.StatusChangesCount;
+
+        return UpdateTicketResult.SuccessfullyUpdated(new VersionedResult<ReturnTicketDto>(
+               Item: dto,
+               Version: ticket.Version));
     }
 
     public async Task<UpdateTicketStatusResult> UpdateTicketStatusAsync(
@@ -152,7 +214,7 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
 
         if (ticket.Status is TicketStatus.Closed) 
         {
-            return UpdateTicketAssigneeEmailResult.AssigneeEmailIsAlreadyFinal();
+            return UpdateTicketAssigneeEmailResult.TicketStatusIsClosed();
         }
 
         DateTimeOffset utcNow = _timeProvider.GetUtcNow();

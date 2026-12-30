@@ -1,7 +1,7 @@
 ﻿using FluentValidation;
 using FluentValidation.Results;
 using HelpDesk.API.Common;
-using HelpDesk.API.CustomProblemDetails;
+using HelpDesk.API.CustomResponse;
 using HelpDesk.API.Features.Tickets.Contracts;
 using Microsoft.AspNetCore.Mvc;
 
@@ -13,17 +13,20 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
 {
     private readonly ITicketService _ticketService = ticketService;
 
+    private string GetIfMatchOutRequest()
+        => Request.Headers.IfMatch.ToString();
+
     [HttpGet("{ticketId:guid}")]
     [ProducesResponseType<ReturnTicketDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ReturnTicketDto>> GetTicketById(
         Guid ticketId, CancellationToken cancellationToken)
     {
-        ReturnTicketDto? ticket = await _ticketService.GetTicketByIdAsync(ticketId, cancellationToken);
+        VersionedResult<ReturnTicketDto>? versionedReturnedTicketResult = await _ticketService.GetTicketByIdAsync(ticketId, cancellationToken);
 
-        return ticket is null
+        return versionedReturnedTicketResult is null
             ? this.TicketNotFound()
-            : ticket;
+            : this.TicketWithETag(versionedReturnedTicketResult);
     }
 
     [HttpPost]
@@ -37,9 +40,9 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         if (!validationResult.IsValid)
             return this.ValidationInvalidResult(validationResult);
 
-        ReturnTicketDto ticket = await _ticketService.CreateTicketAsync(createTicketDto, cancellationToken);
+        ReturnTicketDto returnedTicket = await _ticketService.CreateTicketAsync(createTicketDto, cancellationToken);
 
-        return CreatedAtAction(nameof(GetTicketById), new { ticketId = ticket.Id }, ticket);
+        return CreatedAtAction(nameof(GetTicketById), new { ticketId = returnedTicket.Id }, returnedTicket);
     }
 
     [HttpGet]
@@ -53,6 +56,41 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         return validationResult.IsValid
             ? await _ticketService.GetAllTicketsAsync(ticketQuery, cancellationToken)
             : this.ValidationInvalidResult(validationResult);
+    }
+
+    [HttpPut("{ticketId:guid}")]
+    [ProducesResponseType<ReturnTicketDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status412PreconditionFailed)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status428PreconditionRequired)]
+    public async Task<ActionResult<ReturnTicketDto>> UpdateTicket(
+        Guid ticketId, [FromBody] UpdateTicketDto updateTicketDto,
+        IValidator<UpdateTicketDto> validator, CancellationToken cancellationToken)
+    {
+        ValidationResult validationResult = await validator.ValidateAsync(updateTicketDto, cancellationToken);
+
+        if (!validationResult.IsValid)
+            return this.ValidationInvalidResult(validationResult);
+
+        string ifMatch = GetIfMatchOutRequest();
+
+        if (string.IsNullOrWhiteSpace(ifMatch))
+            return this.IfMatchIsMissing();
+
+        UpdateTicketResult updateResult = await _ticketService.UpdateTicketAsync(ticketId, updateTicketDto, ifMatch, cancellationToken);
+
+        return updateResult.Outcome switch
+        {
+            UpdateTicketOutcome.SuccessfullyUpdated => this.TicketWithETag(updateResult.VersionedResult!),
+            UpdateTicketOutcome.TicketNotFound => this.TicketNotFound(),
+            UpdateTicketOutcome.TicketStatusIsClosed => this.TicketStatusIsClosed(),
+            UpdateTicketOutcome.PreconditionFailed => this.TicketPreconditionFailed(),
+            UpdateTicketOutcome.ConcurrentModification => this.TicketConcurrentModification(),
+
+            _ => throw new InvalidOperationException($"Unexpected outcome: {updateResult.Outcome}")
+        };
     }
 
     [HttpPatch("{ticketId:guid}/status")]
@@ -104,7 +142,7 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         {
             UpdateTicketAssigneeEmailOutcome.AssigneeEmailSuccessfullyUpdated => updateAssigneeEmailResult.Ticket!,
             UpdateTicketAssigneeEmailOutcome.TicketNotFound => this.TicketNotFound(),
-            UpdateTicketAssigneeEmailOutcome.AssigneeEmailIsAlreadyFinal => this.TicketAssigneeEmailIsAlreadyFinal(),
+            UpdateTicketAssigneeEmailOutcome.TicketStatusIsClosed => this.TicketStatusIsClosed(),
             UpdateTicketAssigneeEmailOutcome.ConcurrentModification => this.TicketConcurrentModification(),
 
             _ => throw new InvalidOperationException($"Unexpected outcome: {updateAssigneeEmailResult.Outcome}")

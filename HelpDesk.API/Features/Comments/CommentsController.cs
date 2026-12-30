@@ -1,7 +1,7 @@
 ﻿using FluentValidation;
 using FluentValidation.Results;
 using HelpDesk.API.Common;
-using HelpDesk.API.CustomProblemDetails;
+using HelpDesk.API.CustomResponse;
 using HelpDesk.API.Features.Comments.Contracts;
 using Microsoft.AspNetCore.Mvc;
 
@@ -52,8 +52,8 @@ public class CommentsController(ICommentService commentService) : ControllerBase
     }
 
     [HttpDelete("{commentId:guid}")]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult> DeleteComment(
         Guid ticketId, Guid commentId, CancellationToken cancellationToken)
     {

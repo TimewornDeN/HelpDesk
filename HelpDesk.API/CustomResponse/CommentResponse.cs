@@ -1,8 +1,8 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 
-namespace HelpDesk.API.CustomProblemDetails;
+namespace HelpDesk.API.CustomResponse;
 
-public static class CommentProblemResults
+public static class CommentResponse
 {
     public static ActionResult CommentNotFound(this ControllerBase controller)
         => controller.Problem(

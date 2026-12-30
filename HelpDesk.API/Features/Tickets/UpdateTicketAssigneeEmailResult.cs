@@ -21,9 +21,9 @@ public class UpdateTicketAssigneeEmailResult
         Outcome = UpdateTicketAssigneeEmailOutcome.TicketNotFound,
     };
 
-    public static UpdateTicketAssigneeEmailResult AssigneeEmailIsAlreadyFinal() => new()
+    public static UpdateTicketAssigneeEmailResult TicketStatusIsClosed() => new()
     {
-        Outcome = UpdateTicketAssigneeEmailOutcome.AssigneeEmailIsAlreadyFinal
+        Outcome = UpdateTicketAssigneeEmailOutcome.TicketStatusIsClosed
     };
 
     public static UpdateTicketAssigneeEmailResult ConcurrentModification() => new()
