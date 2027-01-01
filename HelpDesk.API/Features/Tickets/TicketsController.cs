@@ -46,9 +46,9 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
     }
 
     [HttpGet]
-    [ProducesResponseType<Paginator<ReturnTicketDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Paginator<TicketListItemDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<Paginator<ReturnTicketDto>>> GetAllTickets(
+    public async Task<ActionResult<Paginator<TicketListItemDto>>> GetAllTickets(
         [FromQuery] TicketQuery ticketQuery, IValidator<TicketQuery> validator, CancellationToken cancellationToken)
     {
         ValidationResult validationResult = await validator.ValidateAsync(ticketQuery, cancellationToken);
@@ -168,5 +168,18 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         return allTicketStatusHistory is null
             ? this.TicketNotFound()
             : allTicketStatusHistory;
+    }
+
+    [HttpGet("{ticketId:guid}/statistics")]
+    [ProducesResponseType<TicketStatisticsDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TicketStatisticsDto>> GetTicketStatistics(
+        Guid ticketId, CancellationToken cancellationToken)
+    {
+        TicketStatisticsDto? ticketStatistics = await _ticketService.GetTicketStatisticsAsync(ticketId, cancellationToken);
+
+        return ticketStatistics is null
+            ? this.TicketNotFound()
+            : ticketStatistics;
     }
 }

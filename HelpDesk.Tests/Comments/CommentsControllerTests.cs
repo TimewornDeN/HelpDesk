@@ -121,7 +121,7 @@ public class CommentsControllerTests : IAsyncLifetime
     private async Task<ReturnTicketDto> GetTicketByIdAsync(Guid ticketId) 
     {
         using HttpResponseMessage getTicketByIdResponse = await _client.GetAsync($"/api/tickets/{ticketId}", TestContext.Current.CancellationToken);
-        getTicketByIdResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        getTicketByIdResponse.EnsureSuccessStatusCode();
 
         ReturnTicketDto? returnedTicket = await ReadFromJsonAsync<ReturnTicketDto>(getTicketByIdResponse);
         returnedTicket.Should().NotBeNull();
@@ -163,9 +163,9 @@ public class CommentsControllerTests : IAsyncLifetime
         using HttpResponseMessage createCommentResponse = await RequestToCreateComment(createdTicket.Id, createCommentDto);
         createCommentResponse.StatusCode.Should().Be(HttpStatusCode.Created);
         ReturnCommentDto? createdComment = await ReadFromJsonAsync<ReturnCommentDto>(createCommentResponse);
+        createdComment.Should().NotBeNull();
 
         // Assert
-        createdComment.Should().NotBeNull();
         createdComment.TicketId.Should().Be(createdTicket.Id);
         createdComment.Author.Should().Be(createCommentDto.Author);
         createdComment.Text.Should().Be(createCommentDto.Text);
@@ -191,13 +191,12 @@ public class CommentsControllerTests : IAsyncLifetime
             invalidComment,
             TestJsonOptions.Default,
             TestContext.Current.CancellationToken);
-
-        ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(createCommentResponse);
-
-        // Assert
         createCommentResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
+        ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(createCommentResponse);
         problemDetails.Should().NotBeNull();
+
+        // Assert
         problemDetails.Status.Should().Be(StatusCodes.Status400BadRequest);
         problemDetails.Type.Should().NotBeNullOrWhiteSpace();
         problemDetails.Extensions.Should().ContainKey("traceId");
@@ -214,12 +213,11 @@ public class CommentsControllerTests : IAsyncLifetime
 
         // Act
         using HttpResponseMessage createCommentResponse = await RequestToCreateComment(nonExistentTicketId, createCommentDto);
+        createCommentResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
         ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(createCommentResponse);
+        problemDetails.Should().NotBeNull();
 
         // Assert
-        createCommentResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
-
-        problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Ticket not found");
         problemDetails.Detail.Should().Be("No ticket could be found with this ID.");
         problemDetails.Status.Should().Be(StatusCodes.Status404NotFound);
@@ -244,12 +242,11 @@ public class CommentsControllerTests : IAsyncLifetime
 
         // Act
         using HttpResponseMessage getCommentsResponse = await RequestToGetComments(createdTicket.Id, commentQuery);
+        getCommentsResponse.EnsureSuccessStatusCode();
         Paginator<ReturnCommentDto>? comments = await ReadFromJsonAsync<Paginator<ReturnCommentDto>>(getCommentsResponse);
+        comments.Should().NotBeNull();
         
         // Assert
-        getCommentsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-
-        comments.Should().NotBeNull();
         comments.Page.Should().Be(page);
         comments.PageSize.Should().Be(pageSize);
         comments.Items.Count.Should().Be(0);
@@ -271,12 +268,11 @@ public class CommentsControllerTests : IAsyncLifetime
 
         // Act
         using HttpResponseMessage getCommentsResponse = await RequestToGetComments(createdTicket.Id, commentQuery);
+        getCommentsResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(getCommentsResponse);
+        problemDetails.Should().NotBeNull();
 
         // Assert
-        getCommentsResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-
-        problemDetails.Should().NotBeNull();
         problemDetails.Status.Should().Be(StatusCodes.Status400BadRequest);
         problemDetails.Type.Should().NotBeNullOrWhiteSpace();
         problemDetails.Extensions.Should().ContainKey("traceId");
@@ -293,12 +289,11 @@ public class CommentsControllerTests : IAsyncLifetime
 
         // Act
         using HttpResponseMessage getCommentsResponse = await RequestToGetComments(nonExistentTicketId, commentQuery);
+        getCommentsResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
         ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(getCommentsResponse);
+        problemDetails.Should().NotBeNull();
 
         // Assert
-        getCommentsResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
-
-        problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Ticket not found");
         problemDetails.Detail.Should().Be("No ticket could be found with this ID.");
         problemDetails.Status.Should().Be(StatusCodes.Status404NotFound);
@@ -323,11 +318,11 @@ public class CommentsControllerTests : IAsyncLifetime
 
         // Act
         using HttpResponseMessage getCommentsResponse = await RequestToGetComments(createdTicket.Id, commentQuery);
-        getCommentsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        getCommentsResponse.EnsureSuccessStatusCode();
         Paginator<ReturnCommentDto>? comments = await ReadFromJsonAsync<Paginator<ReturnCommentDto>>(getCommentsResponse);
+        comments.Should().NotBeNull();
 
         // Assert
-        comments.Should().NotBeNull();
         comments.Page.Should().Be(commentQuery.Page);
         comments.PageSize.Should().Be(commentQuery.PageSize);
         comments.TotalCount.Should().Be(2);
@@ -351,7 +346,7 @@ public class CommentsControllerTests : IAsyncLifetime
 
         // Act
         using HttpResponseMessage getCommentsResponse = await RequestToGetComments(createdTicket.Id, commentQuery);
-        getCommentsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        getCommentsResponse.EnsureSuccessStatusCode();
         Paginator<ReturnCommentDto>? comments = await ReadFromJsonAsync<Paginator<ReturnCommentDto>>(getCommentsResponse);
         comments.Should().NotBeNull();
 
@@ -389,12 +384,11 @@ public class CommentsControllerTests : IAsyncLifetime
 
         // Act
         using HttpResponseMessage deleteCommentResponse = await RequestToDeleteComment(createdTicket.Id, createdComment.Id);
+        deleteCommentResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         ReturnTicketDto returnedTicket = await GetTicketByIdAsync(createdTicket.Id);
 
         // Assert
-        deleteCommentResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
-
         returnedTicket.Should().BeEquivalentTo(createdTicket);
     }
 
@@ -408,14 +402,13 @@ public class CommentsControllerTests : IAsyncLifetime
 
         // Act
         using HttpResponseMessage deleteCommentResponse = await RequestToDeleteComment(createdTicket.Id, nonExistentCommentId);
+        deleteCommentResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
         ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(deleteCommentResponse);
+        problemDetails.Should().NotBeNull();
 
         ReturnTicketDto returnedTicket = await GetTicketByIdAsync(createdTicket.Id);
 
         // Assert
-        deleteCommentResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
-
-        problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Comment not found");
         problemDetails.Detail.Should().Be("No comment could be found with this ID.");
         problemDetails.Status.Should().Be(StatusCodes.Status404NotFound);
@@ -441,11 +434,11 @@ public class CommentsControllerTests : IAsyncLifetime
         using HttpResponseMessage deleteCommentResponse2 = await RequestToDeleteComment(createdTicket.Id, createdComment.Id);
         deleteCommentResponse2.StatusCode.Should().Be(HttpStatusCode.NotFound);
         ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(deleteCommentResponse2);
+        problemDetails.Should().NotBeNull();
 
         ReturnTicketDto returnedTicket = await GetTicketByIdAsync(createdTicket.Id);
 
         // Assert
-        problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Comment not found");
         problemDetails.Detail.Should().Be("No comment could be found with this ID.");
         problemDetails.Status.Should().Be(StatusCodes.Status404NotFound);
@@ -467,23 +460,19 @@ public class CommentsControllerTests : IAsyncLifetime
 
         // Act
         using HttpResponseMessage deleteCommentResponse = await RequestToDeleteComment(createdTicket2.Id, createdComment.Id);
+        deleteCommentResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
         ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(deleteCommentResponse);
+        problemDetails.Should().NotBeNull();
 
-        ReturnTicketDto returnedTicket1 = await GetTicketByIdAsync(createdTicket1.Id);
         ReturnTicketDto returnedTicket2 = await GetTicketByIdAsync(createdTicket2.Id);
 
         // Assert
-        deleteCommentResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
-
-        problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Comment not found");
         problemDetails.Detail.Should().Be("No comment could be found with this ID.");
         problemDetails.Status.Should().Be(StatusCodes.Status404NotFound);
         problemDetails.Type.Should().NotBeNullOrWhiteSpace();
         problemDetails.Extensions.Should().ContainKey("traceId");
         problemDetails.Extensions["traceId"].Should().NotBeNull();
-
-        returnedTicket1.CommentsCount.Should().Be(1);
 
         returnedTicket2.Should().BeEquivalentTo(createdTicket2);
     }
@@ -500,22 +489,19 @@ public class CommentsControllerTests : IAsyncLifetime
 
         // Act
         using HttpResponseMessage deleteCommentResponse = await RequestToDeleteComment(nonExistentTicketId, createdComment.Id);
+        deleteCommentResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
         ProblemDetails? problemDetails = await ReadFromJsonAsync<ProblemDetails>(deleteCommentResponse);
+        problemDetails.Should().NotBeNull();
 
         ReturnTicketDto returnedTicket = await GetTicketByIdAsync(createdTicket.Id);
 
         // Assert
-        deleteCommentResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
-
-        problemDetails.Should().NotBeNull();
         problemDetails.Title.Should().Be("Ticket not found");
         problemDetails.Detail.Should().Be("No ticket could be found with this ID.");
         problemDetails.Status.Should().Be(StatusCodes.Status404NotFound);
         problemDetails.Type.Should().NotBeNullOrWhiteSpace();
         problemDetails.Extensions.Should().ContainKey("traceId");
         problemDetails.Extensions["traceId"].Should().NotBeNull();
-
-        returnedTicket.CommentsCount.Should().Be(1);
     }
     #endregion
 }

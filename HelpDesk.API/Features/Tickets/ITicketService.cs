@@ -1,6 +1,5 @@
 ﻿using HelpDesk.API.Common;
 using HelpDesk.API.Features.Tickets.Contracts;
-using System.Text.RegularExpressions;
 
 namespace HelpDesk.API.Features.Tickets;
 
@@ -10,7 +9,7 @@ public interface ITicketService
 
     Task<ReturnTicketDto> CreateTicketAsync(CreateTicketDto createTicketDto, CancellationToken cancellationToken);
 
-    Task<Paginator<ReturnTicketDto>> GetAllTicketsAsync(TicketQuery ticketQuery, CancellationToken cancellationToken);
+    Task<Paginator<TicketListItemDto>> GetAllTicketsAsync(TicketQuery ticketQuery, CancellationToken cancellationToken);
 
     Task<UpdateTicketResult> UpdateTicketAsync(Guid ticketId, UpdateTicketDto updateTicketDto, string ifMatch, CancellationToken cancellationToken);
 
@@ -19,4 +18,6 @@ public interface ITicketService
     Task<UpdateTicketAssigneeEmailResult> UpdateTicketAssigneeEmailAsync(Guid ticketId, string assigneeEmail, CancellationToken cancellationToken);
 
     Task<Paginator<ReturnTicketStatusChangeDto>?> GetAllTicketStatusHistoryAsync(Guid ticketId, TicketStatusChangeQuery ticketStatusChangeQuery, CancellationToken cancellationToken);
+
+    Task<TicketStatisticsDto?> GetTicketStatisticsAsync(Guid ticketId, CancellationToken cancellationToken);
 }

@@ -35,7 +35,7 @@ public class TicketTypeConfiguration : IEntityTypeConfiguration<Ticket>
             .HasMaxLength(20);
 
         builder
-            .Property(b => b.Version)
+            .Property(t => t.Version)
             .IsRowVersion();
     }
 }

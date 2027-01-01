@@ -140,7 +140,6 @@ public class CommentServiceTests(PostgresFixture fixture) : IAsyncLifetime
         createdComment.Text.Should().Be(createCommentDto.Text);
 
         returnedTicket.Should().NotBeNull();
-        returnedTicket.CommentsCount.Should().Be(1);
 
         returnedTicketComments.Count.Should().Be(1);
         returnedTicketComments.Should().ContainEquivalentOf(createdComment);
@@ -287,7 +286,6 @@ public class CommentServiceTests(PostgresFixture fixture) : IAsyncLifetime
         deleteCommentOutcome.Should().Be(DeleteCommentOutcome.CommentSuccessfullyDeleted);
 
         returnedTicket.Should().NotBeNull();
-        returnedTicket.CommentsCount.Should().Be(1);
 
         returnedTicketComments.Count.Should().Be(1);
         returnedTicketComments.Should().ContainEquivalentOf(createdComment1);
@@ -372,7 +370,6 @@ public class CommentServiceTests(PostgresFixture fixture) : IAsyncLifetime
         deleteCommentOutcome.Should().Be(DeleteCommentOutcome.CommentNotFound);
 
         returnedTicket1.Should().NotBeNull();
-        returnedTicket1.CommentsCount.Should().Be(1);
         returnedTicketComments1.Count.Should().Be(1);
 
         returnedTicket2.Should().NotBeNull();
@@ -396,18 +393,10 @@ public class CommentServiceTests(PostgresFixture fixture) : IAsyncLifetime
         // Act
         DeleteCommentOutcome deleteCommentOutcome = await DeleteCommentAsync(nonExistentTicketId, createdComment.Id);
 
-        ReturnTicketDto? returnedTicket = await GetTicketFromDatabase(createdTicket.Id);
-        List<ReturnCommentDto> returnedTicketComments = await GetTicketCommentsFromDatabase(createdTicket.Id);
-
         int commentsCount = await GetCommentsCountInDatabase();
 
         // Assert
         deleteCommentOutcome.Should().Be(DeleteCommentOutcome.TicketNotFound);
-
-        returnedTicket.Should().NotBeNull();
-
-        returnedTicket.CommentsCount.Should().Be(1);
-        returnedTicketComments.Count.Should().Be(1);
 
         commentsCount.Should().Be(1);
     }

@@ -17,11 +17,28 @@ public class TicketMappings
         Status = t.Status,
         CreatedAt = t.CreatedAt,
         UpdatedAt = t.UpdatedAt,
+    };
+
+    public static readonly Func<Ticket, ReturnTicketDto> MapToReturnTicketDto = MapToReturnTicketDtoExpression.Compile();
+
+    public static readonly Expression<Func<Ticket, TicketListItemDto>> MapToTicketListItemDtoExpression = t => new()
+    {
+        Id = t.Id,
+        Title = t.Title,
+        Description = t.Description,
+        ReporterEmail = t.ReporterEmail,
+        AssigneeEmail = t.AssigneeEmail,
+        Priority = t.Priority,
+        Status = t.Status,
+        CreatedAt = t.CreatedAt,
+        UpdatedAt = t.UpdatedAt,
         CommentsCount = t.Comments.Count,
         StatusChangesCount = t.TicketStatusChanges.Count
     };
 
-    // CommentsCount is 0 here because Comments is not loaded; callers that return an existing ticket must set it from the database.
-    // StatusChangesCount is 0 here because StatusChanges is not loaded; callers that return an existing ticket must set it from the database.
-    public static readonly Func<Ticket, ReturnTicketDto> MapToReturnTicketDto = MapToReturnTicketDtoExpression.Compile();
+    public static readonly Expression<Func<Ticket, TicketStatisticsDto>> MapToTicketStatisticsDtoExpression = t => new()
+    {
+        CommentsCount = t.Comments.Count,
+        StatusChangesCount = t.TicketStatusChanges.Count
+    };
 }

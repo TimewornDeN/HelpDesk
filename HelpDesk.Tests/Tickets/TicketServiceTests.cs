@@ -84,7 +84,7 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         return await ticketService.GetTicketByIdAsync(ticketId, TestContext.Current.CancellationToken);
     }
 
-    private async Task<Paginator<ReturnTicketDto>> GetAllTicketsAsync(TicketQuery ticketQuery)
+    private async Task<Paginator<TicketListItemDto>> GetAllTicketsAsync(TicketQuery ticketQuery)
     {
         await using var context = _fixture.CreateContext();
         var ticketService = new TicketService(context, _fakeTimeProvider);
@@ -117,6 +117,13 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         await using var context = _fixture.CreateContext();
         var ticketService = new TicketService(context, _fakeTimeProvider);
         return await ticketService.UpdateTicketAsync(ticketId, updateTicketDto, ifMatch, TestContext.Current.CancellationToken);
+    }
+
+    private async Task<TicketStatisticsDto?> GetTicketStatisticsAsync(Guid ticketId)
+    {
+        await using var context = _fixture.CreateContext();
+        var ticketService = new TicketService(context, _fakeTimeProvider);
+        return await ticketService.GetTicketStatisticsAsync(ticketId, TestContext.Current.CancellationToken);
     }
 
     private async Task<int> GetTicketsCountInDatabase()
@@ -154,6 +161,8 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
 
         int ticketsCount = await GetTicketsCountInDatabase();
 
+        string eTag = await GetTicketIfMatch(createdTicket.Id);
+
         // Assert
         returnedTicket.Id.Should().Be(createdTicket.Id);
         returnedTicket.Title.Should().Be(createdTicket.Title);
@@ -165,8 +174,8 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         returnedTicket.CreatedAt.Should().Be(createdTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().Be(createdTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().Be(createdTicket.UpdatedAt);
-        returnedTicket.CommentsCount.Should().Be(0);
-        returnedTicket.StatusChangesCount.Should().Be(0);
+
+        ETagHelper.Generate(versionedReturnedTicketResult.Version).Should().Be(eTag);
 
         ticketsCount.Should().Be(1);
     }
@@ -227,7 +236,10 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         TicketQuery ticketQuery = CreateTicketQuery();
 
         // Act
-        Paginator<ReturnTicketDto> allTickets = await GetAllTicketsAsync(ticketQuery);
+        Paginator<TicketListItemDto> allTickets = await GetAllTicketsAsync(ticketQuery);
+
+        TicketListItemDto? ticketListItemDto1 = allTickets.Items.ElementAt(1);
+        TicketListItemDto? ticketListItemDto2 = allTickets.Items.ElementAt(0);
 
         int ticketsCount = await GetTicketsCountInDatabase();
 
@@ -236,8 +248,32 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         allTickets.PageSize.Should().Be(ticketQuery.PageSize);
         allTickets.TotalCount.Should().Be(2);
         allTickets.Items.Count.Should().Be(2);
-        allTickets.Items.Should().ContainEquivalentOf(createdTicket1);
-        allTickets.Items.Should().ContainEquivalentOf(createdTicket2);
+
+        ticketListItemDto1.Id.Should().Be(createdTicket1.Id);
+        ticketListItemDto1.Title.Should().Be(createdTicket1.Title);
+        ticketListItemDto1.Description.Should().Be(createdTicket1.Description);
+        ticketListItemDto1.ReporterEmail.Should().Be(createdTicket1.ReporterEmail);
+        ticketListItemDto1.AssigneeEmail.Should().BeNull();
+        ticketListItemDto1.Priority.Should().Be(createdTicket1.Priority);
+        ticketListItemDto1.Status.Should().Be(createdTicket1.Status);
+        ticketListItemDto1.CreatedAt.Should().Be(createdTicket1.CreatedAt);
+        ticketListItemDto1.UpdatedAt.Should().Be(createdTicket1.CreatedAt);
+        ticketListItemDto1.UpdatedAt.Should().Be(createdTicket1.UpdatedAt);
+        ticketListItemDto1.CommentsCount.Should().Be(0);
+        ticketListItemDto1.StatusChangesCount.Should().Be(0);
+
+        ticketListItemDto2.Id.Should().Be(createdTicket2.Id);
+        ticketListItemDto2.Title.Should().Be(createdTicket2.Title);
+        ticketListItemDto2.Description.Should().Be(createdTicket2.Description);
+        ticketListItemDto2.ReporterEmail.Should().Be(createdTicket2.ReporterEmail);
+        ticketListItemDto2.AssigneeEmail.Should().BeNull();
+        ticketListItemDto2.Priority.Should().Be(createdTicket2.Priority);
+        ticketListItemDto2.Status.Should().Be(createdTicket2.Status);
+        ticketListItemDto2.CreatedAt.Should().Be(createdTicket2.CreatedAt);
+        ticketListItemDto2.UpdatedAt.Should().Be(createdTicket2.CreatedAt);
+        ticketListItemDto2.UpdatedAt.Should().Be(createdTicket2.UpdatedAt);
+        ticketListItemDto2.CommentsCount.Should().Be(0);
+        ticketListItemDto2.StatusChangesCount.Should().Be(0);
 
         ticketsCount.Should().Be(2);
     }
@@ -284,22 +320,30 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         TicketQuery ticketQuery = CreateTicketQuery(2, 1, TicketStatus.Closed, TicketPriority.High);
 
         // Act
-        Paginator<ReturnTicketDto> allTickets = await GetAllTicketsAsync(ticketQuery);
+        Paginator<TicketListItemDto> allTickets = await GetAllTicketsAsync(ticketQuery);
 
-        VersionedResult<ReturnTicketDto>? versionedTicketAfterUpdateResult = await GetTicketByIdAsync(createdTicket2.Id);
-        versionedTicketAfterUpdateResult.Should().NotBeNull();
-        ReturnTicketDto ticketAfterUpdate = versionedTicketAfterUpdateResult.Item;
+        TicketListItemDto? ticketListItemDto = allTickets.Items.ElementAt(0);
 
         int ticketsCount = await GetTicketsCountInDatabase();
 
         // Assert
-        ticketAfterUpdate.Should().NotBeNull();
-
         allTickets.Page.Should().Be(ticketQuery.Page);
         allTickets.PageSize.Should().Be(ticketQuery.PageSize);
         allTickets.TotalCount.Should().Be(2);
         allTickets.Items.Count.Should().Be(1);
-        allTickets.Items.Should().ContainEquivalentOf(ticketAfterUpdate);
+
+        ticketListItemDto.Id.Should().Be(createdTicket2.Id);
+        ticketListItemDto.Title.Should().Be(createdTicket2.Title);
+        ticketListItemDto.Description.Should().Be(createdTicket2.Description);
+        ticketListItemDto.ReporterEmail.Should().Be(createdTicket2.ReporterEmail);
+        ticketListItemDto.AssigneeEmail.Should().BeNull();
+        ticketListItemDto.Priority.Should().Be(createdTicket2.Priority);
+        ticketListItemDto.Status.Should().Be(TicketStatus.Closed);
+        ticketListItemDto.CreatedAt.Should().Be(createdTicket2.CreatedAt);
+        ticketListItemDto.UpdatedAt.Should().Be(createdTicket2.CreatedAt);
+        ticketListItemDto.UpdatedAt.Should().Be(createdTicket2.UpdatedAt);
+        ticketListItemDto.CommentsCount.Should().Be(0);
+        ticketListItemDto.StatusChangesCount.Should().Be(0);
 
         ticketsCount.Should().Be(5);
     }
@@ -320,12 +364,15 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
 
         UpdateTicketAssigneeEmailResult? updateAssigneeEmailResult = await UpdateTicketAssigneeEmailAsync(createdTicket2.Id, assigneeEmail);
         updateAssigneeEmailResult.Outcome.Should().Be(UpdateTicketAssigneeEmailOutcome.AssigneeEmailSuccessfullyUpdated);
-        updateAssigneeEmailResult.Ticket.Should().NotBeNull();
+        ReturnTicketDto? returnedTicket = updateAssigneeEmailResult.Ticket;
+        returnedTicket.Should().NotBeNull();
 
         TicketQuery ticketQuery = CreateTicketQuery(1, 1, TicketStatus.Open, TicketPriority.Medium, assigneeEmail);
 
         // Act
-        Paginator<ReturnTicketDto> allTickets = await GetAllTicketsAsync(ticketQuery);
+        Paginator<TicketListItemDto> allTickets = await GetAllTicketsAsync(ticketQuery);
+
+        TicketListItemDto? ticketListItemDto = allTickets.Items.ElementAt(0);
 
         int ticketsCount = await GetTicketsCountInDatabase();
 
@@ -334,7 +381,19 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         allTickets.PageSize.Should().Be(ticketQuery.PageSize);
         allTickets.TotalCount.Should().Be(1);
         allTickets.Items.Count.Should().Be(1);
-        allTickets.Items.Should().ContainEquivalentOf(updateAssigneeEmailResult.Ticket);
+
+        ticketListItemDto.Id.Should().Be(returnedTicket.Id);
+        ticketListItemDto.Title.Should().Be(returnedTicket.Title);
+        ticketListItemDto.Description.Should().Be(returnedTicket.Description);
+        ticketListItemDto.ReporterEmail.Should().Be(returnedTicket.ReporterEmail);
+        ticketListItemDto.AssigneeEmail.Should().Be(returnedTicket.AssigneeEmail);
+        ticketListItemDto.Priority.Should().Be(returnedTicket.Priority);
+        ticketListItemDto.Status.Should().Be(returnedTicket.Status);
+        ticketListItemDto.CreatedAt.Should().Be(returnedTicket.CreatedAt);
+        ticketListItemDto.UpdatedAt.Should().Be(returnedTicket.CreatedAt);
+        ticketListItemDto.UpdatedAt.Should().Be(returnedTicket.UpdatedAt);
+        ticketListItemDto.CommentsCount.Should().Be(0);
+        ticketListItemDto.StatusChangesCount.Should().Be(0);
 
         ticketsCount.Should().Be(2);
     }
@@ -392,8 +451,6 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         updatedStatusTicket.CreatedAt.Should().Be(createdTicket.CreatedAt);
         updatedStatusTicket.UpdatedAt.Should().BeAfter(updatedStatusTicket.CreatedAt);
         updatedStatusTicket.UpdatedAt.Should().Be(createdTicket.CreatedAt + TimeSpan.FromMinutes(5));
-        updatedStatusTicket.CommentsCount.Should().Be(0);
-        updatedStatusTicket.StatusChangesCount.Should().Be(1);
 
         returnedTicketStatusChangeDto.Should().NotBeNull();
         returnedTicketStatusChangeDto.Id.Should().NotBeEmpty();
@@ -466,6 +523,8 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         int ticketsCount = await GetTicketsCountInDatabase();
         int ticketStatusChangesCount = await GetTicketStatusChangesCountInDatabase();
 
+        string eTag = await GetTicketIfMatch(createdTicket.Id);
+
         // Assert
         updateStatusResult.Outcome.Should().Be(UpdateTicketStatusOutcome.InvalidStatusTransition);
         updateStatusResult.Ticket.Should().BeNull();
@@ -484,8 +543,8 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         returnedTicket.CreatedAt.Should().Be(createdTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().Be(createdTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().Be(createdTicket.UpdatedAt);
-        returnedTicket.CommentsCount.Should().Be(0);
-        returnedTicket.StatusChangesCount.Should().Be(0);
+
+        ETagHelper.Generate(versionedReturnedTicketResult.Version).Should().Be(eTag);
 
         ticketsCount.Should().Be(1);
         ticketStatusChangesCount.Should().Be(0);
@@ -513,8 +572,14 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         UpdateTicketStatusResult updateStatusResult = await service.UpdateTicketStatusAsync(
             createdTicket.Id, TicketStatus.InProgress, TestContext.Current.CancellationToken);
 
+        VersionedResult<ReturnTicketDto>? versionedReturnedTicketResult = await GetTicketByIdAsync(createdTicket.Id);
+        versionedReturnedTicketResult.Should().NotBeNull();
+        ReturnTicketDto returnedTicket = versionedReturnedTicketResult.Item;
+
         int ticketsCount = await GetTicketsCountInDatabase();
         int ticketStatusChangesCount = await GetTicketStatusChangesCountInDatabase();
+
+        string eTag = await GetTicketIfMatch(createdTicket.Id);
 
         // Assert
         updateStatusResult.Outcome.Should().Be(UpdateTicketStatusOutcome.ConcurrentModification);
@@ -522,6 +587,20 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         updateStatusResult.From.Should().BeNull();
         updateStatusResult.To.Should().BeNull();
         updateStatusResult.AvailableTransitions.Should().BeNull();
+
+        returnedTicket.Should().NotBeNull();
+        returnedTicket.Id.Should().Be(createdTicket.Id);
+        returnedTicket.Title.Should().Be(createdTicket.Title);
+        returnedTicket.Description.Should().Be(createdTicket.Description);
+        returnedTicket.ReporterEmail.Should().Be(createdTicket.ReporterEmail);
+        returnedTicket.AssigneeEmail.Should().Be(createdTicket.AssigneeEmail);
+        returnedTicket.Priority.Should().Be(TicketPriority.High);
+        returnedTicket.Status.Should().Be(createdTicket.Status);
+        returnedTicket.CreatedAt.Should().Be(createdTicket.CreatedAt);
+        returnedTicket.UpdatedAt.Should().Be(createdTicket.CreatedAt);
+        returnedTicket.UpdatedAt.Should().Be(createdTicket.UpdatedAt);
+
+        ETagHelper.Generate(versionedReturnedTicketResult.Version).Should().Be(eTag);
 
         ticketsCount.Should().Be(1);
         ticketStatusChangesCount.Should().Be(0);
@@ -549,19 +628,20 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
 
             UpdateTicketStatusResult updateStatusResultInFor1 = await UpdateTicketStatusAsync(createdTicket.Id, next);
             updateStatusResultInFor1.Outcome.Should().Be(UpdateTicketStatusOutcome.StatusSuccessfullyUpdated);
-        }
 
-        VersionedResult<ReturnTicketDto>? versionedReturnedTicketResult = await GetTicketByIdAsync(createdTicket.Id);
-        versionedReturnedTicketResult.Should().NotBeNull();
-        ReturnTicketDto returnedTicket = versionedReturnedTicketResult.Item;
+            VersionedResult<ReturnTicketDto>? versionedReturnedTicketResult = await GetTicketByIdAsync(createdTicket.Id);
+            versionedReturnedTicketResult.Should().NotBeNull();
+
+            string eTag = await GetTicketIfMatch(createdTicket.Id);
+
+            updateStatusResultInFor1.Ticket.Should().BeEquivalentTo(versionedReturnedTicketResult.Item);
+            ETagHelper.Generate(versionedReturnedTicketResult.Version).Should().Be(eTag);
+        }
 
         int ticketsCount = await GetTicketsCountInDatabase();
         int ticketStatusChangesCount = await GetTicketStatusChangesCountInDatabase();
 
         // Assert
-        returnedTicket.Should().NotBeNull();
-        returnedTicket.StatusChangesCount.Should().Be(times);
-
         ticketsCount.Should().Be(1);
         ticketStatusChangesCount.Should().Be(times);
     }
@@ -596,10 +676,10 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
 
         TicketQuery ticketQuery = CreateTicketQuery();
 
-        Paginator<ReturnTicketDto> allTickets = await GetAllTicketsAsync(ticketQuery);
+        Paginator<TicketListItemDto> allTickets = await GetAllTicketsAsync(ticketQuery);
 
-        ReturnTicketDto returnedTicket1 = allTickets.Items.Single(t => t.Id == createdTicket1.Id);
-        ReturnTicketDto returnedTicket2 = allTickets.Items.Single(t => t.Id == createdTicket2.Id);
+        TicketListItemDto? ticketListItemDto1 = allTickets.Items.ElementAt(0);
+        TicketListItemDto? ticketListItemDto2 = allTickets.Items.ElementAt(1);
 
         int ticketsCount = await GetTicketsCountInDatabase();
         int ticketStatusChangesCount = await GetTicketStatusChangesCountInDatabase();
@@ -610,31 +690,27 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         allTickets.TotalCount.Should().Be(2);
         allTickets.Items.Count.Should().Be(2);
 
-        returnedTicket1.Id.Should().Be(createdTicket1.Id);
-        returnedTicket1.Title.Should().Be(createdTicket1.Title);
-        returnedTicket1.Description.Should().Be(createdTicket1.Description);
-        returnedTicket1.ReporterEmail.Should().Be(createdTicket1.ReporterEmail);
-        returnedTicket1.AssigneeEmail.Should().Be(createdTicket1.AssigneeEmail);
-        returnedTicket1.Priority.Should().Be(createdTicket1.Priority);
-        returnedTicket1.Status.Should().Be(TicketStatus.InProgress);
-        returnedTicket1.CreatedAt.Should().Be(createdTicket1.CreatedAt);
-        returnedTicket1.UpdatedAt.Should().BeAfter(createdTicket1.CreatedAt);
-        returnedTicket1.UpdatedAt.Should().Be(createdTicket1.UpdatedAt + TimeSpan.FromMinutes(10));
-        returnedTicket1.CommentsCount.Should().Be(0);
-        returnedTicket1.StatusChangesCount.Should().Be(1);
+        ticketListItemDto1.Id.Should().Be(createdTicket2.Id);
+        ticketListItemDto1.Title.Should().Be(createdTicket2.Title);
+        ticketListItemDto1.Description.Should().Be(createdTicket2.Description);
+        ticketListItemDto1.ReporterEmail.Should().Be(createdTicket2.ReporterEmail);
+        ticketListItemDto1.AssigneeEmail.Should().Be(createdTicket2.AssigneeEmail);
+        ticketListItemDto1.Priority.Should().Be(createdTicket2.Priority);
+        ticketListItemDto1.Status.Should().Be(TicketStatus.Resolved);
+        ticketListItemDto1.CreatedAt.Should().Be(createdTicket2.CreatedAt);
+        ticketListItemDto1.UpdatedAt.Should().BeAfter(createdTicket2.CreatedAt);
+        ticketListItemDto1.UpdatedAt.Should().Be(createdTicket2.UpdatedAt + TimeSpan.FromMinutes(15));
 
-        returnedTicket2.Id.Should().Be(createdTicket2.Id);
-        returnedTicket2.Title.Should().Be(createdTicket2.Title);
-        returnedTicket2.Description.Should().Be(createdTicket2.Description);
-        returnedTicket2.ReporterEmail.Should().Be(createdTicket2.ReporterEmail);
-        returnedTicket2.AssigneeEmail.Should().Be(createdTicket2.AssigneeEmail);
-        returnedTicket2.Priority.Should().Be(createdTicket2.Priority);
-        returnedTicket2.Status.Should().Be(TicketStatus.Resolved);
-        returnedTicket2.CreatedAt.Should().Be(createdTicket2.CreatedAt);
-        returnedTicket2.UpdatedAt.Should().BeAfter(createdTicket2.CreatedAt);
-        returnedTicket2.UpdatedAt.Should().Be(createdTicket2.UpdatedAt + TimeSpan.FromMinutes(15));
-        returnedTicket2.CommentsCount.Should().Be(0);
-        returnedTicket2.StatusChangesCount.Should().Be(2);
+        ticketListItemDto2.Id.Should().Be(createdTicket1.Id);
+        ticketListItemDto2.Title.Should().Be(createdTicket1.Title);
+        ticketListItemDto2.Description.Should().Be(createdTicket1.Description);
+        ticketListItemDto2.ReporterEmail.Should().Be(createdTicket1.ReporterEmail);
+        ticketListItemDto2.AssigneeEmail.Should().Be(createdTicket1.AssigneeEmail);
+        ticketListItemDto2.Priority.Should().Be(createdTicket1.Priority);
+        ticketListItemDto2.Status.Should().Be(TicketStatus.InProgress);
+        ticketListItemDto2.CreatedAt.Should().Be(createdTicket1.CreatedAt);
+        ticketListItemDto2.UpdatedAt.Should().BeAfter(createdTicket1.CreatedAt);
+        ticketListItemDto2.UpdatedAt.Should().Be(createdTicket1.UpdatedAt + TimeSpan.FromMinutes(10));
 
         ticketsCount.Should().Be(2);
         ticketStatusChangesCount.Should().Be(3);
@@ -655,15 +731,20 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
 
         // Act
         UpdateTicketAssigneeEmailResult updateAssigneeEmailResult = await UpdateTicketAssigneeEmailAsync(createdTicket.Id, assigneeEmail);
-
+        updateAssigneeEmailResult.Outcome.Should().Be(UpdateTicketAssigneeEmailOutcome.AssigneeEmailSuccessfullyUpdated);
         ReturnTicketDto? updatedAssigneeEmailTicket = updateAssigneeEmailResult.Ticket;
+        updatedAssigneeEmailTicket.Should().NotBeNull();
+
+        VersionedResult<ReturnTicketDto>? versionedReturnedTicketResult = await GetTicketByIdAsync(createdTicket.Id);
+        versionedReturnedTicketResult.Should().NotBeNull();
+        ReturnTicketDto? returnedTicket = versionedReturnedTicketResult.Item;
+        returnedTicket.Should().NotBeNull();
 
         int ticketsCount = await GetTicketsCountInDatabase();
 
-        // Assert
-        updateAssigneeEmailResult.Outcome.Should().Be(UpdateTicketAssigneeEmailOutcome.AssigneeEmailSuccessfullyUpdated);
+        string eTag = await GetTicketIfMatch(createdTicket.Id);
 
-        updatedAssigneeEmailTicket.Should().NotBeNull();
+        // Assert
         updatedAssigneeEmailTicket.Id.Should().Be(createdTicket.Id);
         updatedAssigneeEmailTicket.Title.Should().Be(createdTicket.Title);
         updatedAssigneeEmailTicket.Description.Should().Be(createdTicket.Description);
@@ -674,8 +755,9 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         updatedAssigneeEmailTicket.CreatedAt.Should().Be(createdTicket.CreatedAt);
         updatedAssigneeEmailTicket.UpdatedAt.Should().BeAfter(createdTicket.CreatedAt);
         updatedAssigneeEmailTicket.UpdatedAt.Should().Be(createdTicket.CreatedAt + TimeSpan.FromMinutes(5));
-        updatedAssigneeEmailTicket.CommentsCount.Should().Be(0);
-        updatedAssigneeEmailTicket.StatusChangesCount.Should().Be(0);
+        updatedAssigneeEmailTicket.Should().BeEquivalentTo(returnedTicket);
+
+        ETagHelper.Generate(versionedReturnedTicketResult.Version).Should().Be(eTag);
 
         ticketsCount.Should().Be(1);
     }
@@ -726,6 +808,8 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
 
         int ticketsCount = await GetTicketsCountInDatabase();
 
+        string eTag = await GetTicketIfMatch(createdTicket.Id);
+
         // Assert
         updateAssigneeEmailResult.Outcome.Should().Be(UpdateTicketAssigneeEmailOutcome.TicketStatusIsClosed);
         updateAssigneeEmailResult.Ticket.Should().BeNull();
@@ -740,7 +824,9 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         returnedTicket.Status.Should().Be(TicketStatus.Closed);
         returnedTicket.CreatedAt.Should().Be(createdTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().Be(createdTicket.CreatedAt);
-        returnedTicket.CommentsCount.Should().Be(0);
+        returnedTicket.UpdatedAt.Should().Be(createdTicket.UpdatedAt);
+
+        ETagHelper.Generate(versionedReturnedTicketResult.Version).Should().Be(eTag);
 
         ticketsCount.Should().Be(1);
     }
@@ -768,12 +854,30 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         var service = new TicketService(staleContext, _fakeTimeProvider);
         UpdateTicketAssigneeEmailResult updateAssigneeEmailResult = await service.UpdateTicketAssigneeEmailAsync(
             createdTicket.Id, assigneeEmail, TestContext.Current.CancellationToken);
+        updateAssigneeEmailResult.Outcome.Should().Be(UpdateTicketAssigneeEmailOutcome.ConcurrentModification);
+        updateAssigneeEmailResult.Ticket.Should().BeNull();
+
+        VersionedResult<ReturnTicketDto>? versionedReturnedTicketResult = await GetTicketByIdAsync(createdTicket.Id);
+        versionedReturnedTicketResult.Should().NotBeNull();
+        ReturnTicketDto returnedTicket = versionedReturnedTicketResult.Item;
 
         int ticketsCount = await GetTicketsCountInDatabase();
 
+        string eTag = await GetTicketIfMatch(createdTicket.Id);
+
         // Assert
-        updateAssigneeEmailResult.Outcome.Should().Be(UpdateTicketAssigneeEmailOutcome.ConcurrentModification);
-        updateAssigneeEmailResult.Ticket.Should().BeNull();
+        returnedTicket.Id.Should().Be(createdTicket.Id);
+        returnedTicket.Title.Should().Be(createdTicket.Title);
+        returnedTicket.Description.Should().Be(createdTicket.Description);
+        returnedTicket.ReporterEmail.Should().Be(createdTicket.ReporterEmail);
+        returnedTicket.AssigneeEmail.Should().BeNull();
+        returnedTicket.Priority.Should().Be(TicketPriority.High);
+        returnedTicket.Status.Should().Be(createdTicket.Status);
+        returnedTicket.CreatedAt.Should().Be(createdTicket.CreatedAt);
+        returnedTicket.UpdatedAt.Should().Be(createdTicket.CreatedAt);
+        returnedTicket.UpdatedAt.Should().Be(createdTicket.UpdatedAt);
+
+        ETagHelper.Generate(versionedReturnedTicketResult.Version).Should().Be(eTag);
 
         ticketsCount.Should().Be(1);
     }
@@ -926,8 +1030,6 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         returnedTicket.CreatedAt.Should().Be(createdTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().BeAfter(createdTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().Be(createdTicket.CreatedAt + TimeSpan.FromMinutes(5));
-        returnedTicket.CommentsCount.Should().Be(0);
-        returnedTicket.StatusChangesCount.Should().Be(0);
         returnedTicket.Should().BeEquivalentTo(returnedTicketById);
 
         ticketsCount.Should().Be(1);
@@ -981,6 +1083,8 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
 
         // Act
         UpdateTicketResult updateResult = await UpdateTicketAsync(createdTicket.Id, updateTicketDto, ifMatch);
+        updateResult.Outcome.Should().Be(UpdateTicketOutcome.TicketStatusIsClosed);
+        updateResult.VersionedResult.Should().BeNull();
 
         VersionedResult<ReturnTicketDto>? versionedReturnedTicketResult = await GetTicketByIdAsync(createdTicket.Id);
         versionedReturnedTicketResult.Should().NotBeNull();
@@ -989,9 +1093,6 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         int ticketsCount = await GetTicketsCountInDatabase();
 
         // Assert
-        updateResult.Outcome.Should().Be(UpdateTicketOutcome.TicketStatusIsClosed);
-        updateResult.VersionedResult.Should().BeNull();
-
         ETagHelper.Generate(versionedReturnedTicketResult.Version).Should().BeEquivalentTo(ifMatch);
 
         returnedTicket.Id.Should().NotBeEmpty();
@@ -1004,8 +1105,6 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         returnedTicket.CreatedAt.Should().Be(createdTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().Be(createdTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().Be(createdTicket.UpdatedAt);
-        returnedTicket.CommentsCount.Should().Be(0);
-        returnedTicket.StatusChangesCount.Should().Be(0);
 
         ticketsCount.Should().Be(1);
     }
@@ -1056,8 +1155,7 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         returnedTicketById.CreatedAt.Should().Be(createdTicket.CreatedAt);
         returnedTicketById.UpdatedAt.Should().BeAfter(createdTicket.CreatedAt);
         returnedTicketById.UpdatedAt.Should().Be(createdTicket.CreatedAt + TimeSpan.FromMinutes(5));
-        returnedTicketById.CommentsCount.Should().Be(0);
-        returnedTicketById.StatusChangesCount.Should().Be(0);
+        returnedTicketById.Should().BeEquivalentTo(returnedTicket);
 
         ticketsCount.Should().Be(1);
     }
@@ -1112,11 +1210,40 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         returnedTicket.CreatedAt.Should().Be(createdTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().BeAfter(createdTicket.CreatedAt);
         returnedTicket.UpdatedAt.Should().Be(createdTicket.CreatedAt + TimeSpan.FromMinutes(5));
-        returnedTicket.CommentsCount.Should().Be(0);
-        returnedTicket.StatusChangesCount.Should().Be(0);
         returnedTicket.Should().BeEquivalentTo(updateResult1.VersionedResult.Item);
 
         ticketsCount.Should().Be(1);
+    }
+    #endregion
+
+    #region GetTicketStatisticsAsync Tests
+    [Fact]
+    public async Task GetTicketStatisticsAsync_ShouldReturnTicketStatistics_WhenTicketIsExist() 
+    {
+        // Arrange
+        CreateTicketDto createTicketDto = CreateValidCreateTicketDto();
+        ReturnTicketDto createdTicket = await CreateTicketAsync(createTicketDto);
+
+        // Act
+        TicketStatisticsDto? ticketStatistics = await GetTicketStatisticsAsync(createdTicket.Id);
+
+        // Assert
+        ticketStatistics.Should().NotBeNull();
+        ticketStatistics.CommentsCount.Should().Be(0);
+        ticketStatistics.StatusChangesCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetTicketStatisticsAsync_ShouldReturnNull_WhenTicketDoesNotExist() 
+    {
+        // Arrange
+        Guid nonExistentTicketId = Guid.NewGuid();
+
+        // Act
+        TicketStatisticsDto? ticketStatistics = await GetTicketStatisticsAsync(nonExistentTicketId);
+
+        // Assert
+        ticketStatistics.Should().BeNull();
     }
     #endregion
 }
