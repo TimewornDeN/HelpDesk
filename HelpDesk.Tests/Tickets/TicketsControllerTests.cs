@@ -92,31 +92,39 @@ public class TicketsControllerTests : IAsyncLifetime
         { "Updated test Ticket", "This is a test update-ticket.", string.Empty },
     };
 
-    public static TheoryData<int, int, string, string, string> InvalidTicketQuery => new()
+    public static TheoryData<int, int, string, string, string, string> InvalidTicketQuery => new()
     {
         // Invalid Page
-        { 0, 10, string.Empty, string.Empty, string.Empty},
-        { 1001, 10, string.Empty, string.Empty, string.Empty },
+        { 0, 10, string.Empty, string.Empty, string.Empty, string.Empty},
+        { 1001, 10, string.Empty, string.Empty, string.Empty, string.Empty },
 
         // Invalid PageSize
-        { 1, 0, string.Empty, string.Empty, string.Empty },
-        { 1, 101, string.Empty, string.Empty, string.Empty },
+        { 1, 0, string.Empty, string.Empty, string.Empty, string.Empty },
+        { 1, 101, string.Empty, string.Empty, string.Empty, string.Empty },
 
         // Invalid Status
-        { 1, 10, "InvalidStatus", "Medium", "test@example.com" },
-        { 1, 10, "Open,InProgress", "Medium", "test@example.com" },
-        { 1, 10, "999", "Medium", "test@example.com" },
-        { 1, 10, "1", "Medium", "test@example.com" },
+        { 1, 10, "InvalidStatus", "Medium", "test@example.com", "Abc" },
+        { 1, 10, "Open,InProgress", "Medium", "test@example.com", "Abc" },
+        { 1, 10, "999", "Medium", "test@example.com", "Abc" },
+        { 1, 10, "1", "Medium", "test@example.com", "Abc" },
 
         // Invalid Priority
-        { 1, 10, "Open", "InvalidPriority", "test@example.com" },
-        { 1, 10, "Open", "Low,High", "test@example.com" },
-        { 1, 10, "Open", "999", "test@example.com" },
-        { 1, 10, "Open", "1", "test@example.com" },
+        { 1, 10, "Open", "InvalidPriority", "test@example.com", "Abc" },
+        { 1, 10, "Open", "Low,High", "test@example.com", "Abc" },
+        { 1, 10, "Open", "999", "test@example.com", "Abc" },
+        { 1, 10, "Open", "1", "test@example.com", "Abc" },
 
         // Invalid AssigneeEmail
-        { 1, 10, "Open", "Medium", new string('A', 10) },
-        { 1, 10, "Open", "Medium", new string('A', 243) + "@example.com" }
+        { 1, 10, "Open", "Medium", new string('A', 10), "Abc" },
+        { 1, 10, "Open", "Medium", new string('A', 243) + "@example.com", "Abc" },
+
+        // Invalid Search
+        { 1, 10, "Open", "Medium", "test@example.com", "A" },
+        { 1, 10, "Open", "Medium", "test@example.com", "A    " },
+        { 1, 10, "Open", "Medium", "test@example.com", "    A    " },
+        { 1, 10, "Open", "Medium", "test@example.com", "    A" },
+        { 1, 10, "Open", "Medium", "test@example.com", "%20A%20" },
+        { 1, 10, "Open", "Medium", "test@example.com", new string('A', 101) }
     };
 
     public static TheoryData<string?> InvalidTicketAssigneeEmail => new()
@@ -148,7 +156,9 @@ public class TicketsControllerTests : IAsyncLifetime
         };
 
     private static TicketQuery CreateTicketQuery(
-        int? page = null, int? pageSize = null, TicketStatus? status = null, TicketPriority? priority = null, string? assignee = null)
+        int? page = null, int? pageSize = null,
+        TicketStatus? status = null, TicketPriority? priority = null,
+        string? assignee = null, string? search = null)
     {
         var ticketQuery = new TicketQuery();
 
@@ -157,6 +167,7 @@ public class TicketsControllerTests : IAsyncLifetime
         ticketQuery.Status = status ?? ticketQuery.Status;
         ticketQuery.Priority = priority ?? ticketQuery.Priority;
         ticketQuery.Assignee = assignee ?? ticketQuery.Assignee;
+        ticketQuery.Search = search ?? ticketQuery.Search;
 
         return ticketQuery;
     }
@@ -187,7 +198,9 @@ public class TicketsControllerTests : IAsyncLifetime
             $"Page={ticketQuery.Page}&" +
             $"PageSize={ticketQuery.PageSize}&" +
             $"Status={ticketQuery.Status}&" +
-            $"Priority={ticketQuery.Priority}",
+            $"Priority={ticketQuery.Priority}&" +
+            $"Assignee={ticketQuery.Assignee}&" +
+            $"Search={ticketQuery.Search}",
             TestContext.Current.CancellationToken);
 
     private Task<HttpResponseMessage> RequestToUpdateTicketStatus(Guid ticketId, TicketStatus newStatus)
@@ -467,7 +480,7 @@ public class TicketsControllerTests : IAsyncLifetime
         using HttpResponseMessage updateTicketStatusResponse = await RequestToUpdateTicketStatus(createdTicket4.Id, TicketStatus.InProgress);
         updateTicketStatusResponse.EnsureSuccessStatusCode();
 
-        TicketQuery ticketQuery = CreateTicketQuery(2, 1, TicketStatus.Open, TicketPriority.High);
+        TicketQuery ticketQuery = CreateTicketQuery(2, 1, TicketStatus.Open, TicketPriority.High, null, "tIcKeT");
 
         // Act
         using HttpResponseMessage getAllTicketsResponse = await RequestToGetAllTickets(ticketQuery);
@@ -501,7 +514,7 @@ public class TicketsControllerTests : IAsyncLifetime
     public async Task GetAllTickets_ShouldReturnAllTickets_WhenFilterAssigneeEmailIsApplied_WithComments()
     {
         // Arrange
-        _ = await CreateTicketAsync(1, TicketPriority.Low);
+        _ = await CreateTicketAsync(1, TicketPriority.High);
 
         FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
 
@@ -516,7 +529,7 @@ public class TicketsControllerTests : IAsyncLifetime
         returnedTicket2.Should().NotBeNull();
         returnedTicket2.AssigneeEmail.Should().Be(assigneeEmail);
 
-        TicketQuery ticketQuery = CreateTicketQuery(1, 1, TicketStatus.Open, TicketPriority.High, assigneeEmail);
+        TicketQuery ticketQuery = CreateTicketQuery(1, 5, TicketStatus.Open, TicketPriority.High, assigneeEmail);
 
         // Act
         using HttpResponseMessage getAllTicketsResponse = await RequestToGetAllTickets(ticketQuery);
@@ -604,7 +617,7 @@ public class TicketsControllerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetAllTickets_ShouldReturnAllTickets_WhenStatusChangesAndCommentsA()
+    public async Task GetAllTickets_ShouldReturnAllTickets_WhenStatusChangesAndCommentsAdded()
     {
         // Arrange
         ReturnTicketDto createdTicket1 = await CreateTicketAsync(1, TicketPriority.Low);
@@ -664,27 +677,203 @@ public class TicketsControllerTests : IAsyncLifetime
         ticketListItemDto2.StatusChangesCount.Should().Be(1);
     }
 
+    [Fact]
+    public async Task GetAllTickets_ShouldReturnAllTickets_WhenFilterSearchIsApplied()
+    {
+        // Arrange
+        _ = await CreateTicketAsync(1, TicketPriority.High);
+
+        FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
+
+        ReturnTicketDto createdTicket2 = await CreateTicketAsync(2, TicketPriority.High);
+
+        TicketQuery ticketQuery = CreateTicketQuery(1, 5, TicketStatus.Open, TicketPriority.High, null, "tiCKET 2");
+
+        // Act
+        using HttpResponseMessage getAllTicketsResponse = await RequestToGetAllTickets(ticketQuery);
+        getAllTicketsResponse.EnsureSuccessStatusCode();
+        Paginator<TicketListItemDto>? allTickets = await ReadFromJsonAsync<Paginator<TicketListItemDto>>(getAllTicketsResponse);
+        allTickets.Should().NotBeNull();
+
+        TicketListItemDto ticketListItemDto = allTickets.Items.ElementAt(0);
+
+        // Assert
+        allTickets.Page.Should().Be(ticketQuery.Page);
+        allTickets.PageSize.Should().Be(ticketQuery.PageSize);
+        allTickets.TotalCount.Should().Be(1);
+        allTickets.Items.Count.Should().Be(1);
+
+        ticketListItemDto.Id.Should().Be(createdTicket2.Id);
+        ticketListItemDto.Title.Should().Be(createdTicket2.Title);
+        ticketListItemDto.Description.Should().Be(createdTicket2.Description);
+        ticketListItemDto.ReporterEmail.Should().Be(createdTicket2.ReporterEmail);
+        ticketListItemDto.AssigneeEmail.Should().BeNull();
+        ticketListItemDto.Priority.Should().Be(createdTicket2.Priority);
+        ticketListItemDto.Status.Should().Be(createdTicket2.Status);
+        ticketListItemDto.CreatedAt.Should().Be(createdTicket2.CreatedAt);
+        ticketListItemDto.UpdatedAt.Should().Be(createdTicket2.CreatedAt);
+        ticketListItemDto.UpdatedAt.Should().Be(createdTicket2.UpdatedAt);
+        ticketListItemDto.CommentsCount.Should().Be(0);
+        ticketListItemDto.StatusChangesCount.Should().Be(0);
+    }
+
     [Theory]
-    [InlineData(null, null, null, null, null)]
-    [InlineData(1, null, null, null, null)]
-    [InlineData(1000, null, null, null, null)]
-    [InlineData(null, 1, null, null, null)]
-    [InlineData(null, 100, null, null, null)]
-    [InlineData(null, null, TicketStatus.Open, null, null)]
-    [InlineData(null, null, null, TicketPriority.High, null)]
-    [InlineData(null, null, null, null, "test@example.com")]
-    [InlineData(1000, 100, null, null, null)]
-    [InlineData(null, 100, TicketStatus.Resolved, null, null)]
-    [InlineData(null, null, TicketStatus.InProgress, TicketPriority.Critical, null)]
-    [InlineData(null, null, null, TicketPriority.High, "YUI39od9@dsad.com")]
-    [InlineData(1000, 100, TicketStatus.Closed, null, null)]
-    [InlineData(null, 100, TicketStatus.Open, TicketPriority.Low, null)]
-    [InlineData(null, null, TicketStatus.InProgress, TicketPriority.Medium, "correct@gmail.com")]
-    [InlineData(1000, 100, TicketStatus.Resolved, TicketPriority.Medium, null)]
-    [InlineData(null, 100, TicketStatus.Open, TicketPriority.High, "yahoo@outlook.com")]
-    [InlineData(1000, 100, TicketStatus.Open, TicketPriority.High, "yahoo@outlook.com")]
+    [InlineData("Discount 50%", "Discount 500", "50%")]
+    [InlineData("Problem PC_1", "Problem PCX1", "PC_1")]
+    [InlineData("Error C:\\Windows", "D:\\Games", "C:\\")]
+    public async Task GetAllTickets_ShouldReturnAllTickets_WhenFilterWithSpecialSymbolSearchIsApplied_OnTitle(string title1, string title2, string search)
+    {
+        // Arrange
+        CreateTicketDto createTicketDto1 = new()
+        {
+            Title = title1,
+            Description = "This is a test ticket.",
+            ReporterEmail = "example@example.com",
+            Priority = TicketPriority.High
+        };
+
+        CreateTicketDto createTicketDto2 = new()
+        {
+            Title = title2,
+            Description = "This is a test ticket.",
+            ReporterEmail = "example@example.com",
+            Priority = TicketPriority.High
+        };
+
+        using HttpResponseMessage createTicketResponse1 = await RequestToCreateTicket(createTicketDto1);
+        createTicketResponse1.StatusCode.Should().Be(HttpStatusCode.Created);
+        ReturnTicketDto? createdTicket1 = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse1);
+        createdTicket1.Should().NotBeNull();
+
+        FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
+
+        using HttpResponseMessage createTicketResponse2 = await RequestToCreateTicket(createTicketDto2);
+        createTicketResponse2.StatusCode.Should().Be(HttpStatusCode.Created);
+        ReturnTicketDto? createdTicket2 = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse2);
+        createdTicket2.Should().NotBeNull();
+
+        TicketQuery ticketQuery = CreateTicketQuery(1, 5, TicketStatus.Open, TicketPriority.High, null, search);
+
+        // Act
+        using HttpResponseMessage getAllTicketsResponse = await RequestToGetAllTickets(ticketQuery);
+        getAllTicketsResponse.EnsureSuccessStatusCode();
+        Paginator<TicketListItemDto>? allTickets = await ReadFromJsonAsync<Paginator<TicketListItemDto>>(getAllTicketsResponse);
+        allTickets.Should().NotBeNull();
+
+        TicketListItemDto ticketListItemDto = allTickets.Items.ElementAt(0);
+
+        // Assert
+        allTickets.Page.Should().Be(ticketQuery.Page);
+        allTickets.PageSize.Should().Be(ticketQuery.PageSize);
+        allTickets.TotalCount.Should().Be(1);
+        allTickets.Items.Count.Should().Be(1);
+
+        ticketListItemDto.Id.Should().Be(createdTicket1.Id);
+        ticketListItemDto.Title.Should().Be(title1);
+        ticketListItemDto.Description.Should().Be(createdTicket1.Description);
+        ticketListItemDto.ReporterEmail.Should().Be(createdTicket1.ReporterEmail);
+        ticketListItemDto.AssigneeEmail.Should().BeNull();
+        ticketListItemDto.Priority.Should().Be(createdTicket1.Priority);
+        ticketListItemDto.Status.Should().Be(createdTicket1.Status);
+        ticketListItemDto.CreatedAt.Should().Be(createdTicket1.CreatedAt);
+        ticketListItemDto.UpdatedAt.Should().Be(createdTicket1.CreatedAt);
+        ticketListItemDto.UpdatedAt.Should().Be(createdTicket1.UpdatedAt);
+        ticketListItemDto.CommentsCount.Should().Be(0);
+        ticketListItemDto.StatusChangesCount.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("Discount 50%", "Discount 500", "50%")]
+    [InlineData("Problem PC_1", "Problem PCX1", "PC_1")]
+    [InlineData("Error C:\\Windows", "D:\\Games", "C:\\")]
+    public async Task GetAllTickets_ShouldReturnAllTickets_WhenFilterWithSpecialSymbolSearchIsApplied_OnDescription(string description1, string description2, string search)
+    {
+        // Arrange
+        CreateTicketDto createTicketDto1 = new()
+        {
+            Title = "Test Ticket",
+            Description = description1,
+            ReporterEmail = "example@example.com",
+            Priority = TicketPriority.High
+        };
+
+        CreateTicketDto createTicketDto2 = new()
+        {
+            Title = "Test Ticket",
+            Description = description2,
+            ReporterEmail = "example@example.com",
+            Priority = TicketPriority.High
+        };
+
+        using HttpResponseMessage createTicketResponse1 = await RequestToCreateTicket(createTicketDto1);
+        createTicketResponse1.StatusCode.Should().Be(HttpStatusCode.Created);
+        ReturnTicketDto? createdTicket1 = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse1);
+        createdTicket1.Should().NotBeNull();
+
+        FakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
+
+        using HttpResponseMessage createTicketResponse2 = await RequestToCreateTicket(createTicketDto2);
+        createTicketResponse2.StatusCode.Should().Be(HttpStatusCode.Created);
+        ReturnTicketDto? createdTicket2 = await ReadFromJsonAsync<ReturnTicketDto>(createTicketResponse2);
+        createdTicket2.Should().NotBeNull();
+
+        TicketQuery ticketQuery = CreateTicketQuery(1, 5, TicketStatus.Open, TicketPriority.High, null, search);
+
+        // Act
+        using HttpResponseMessage getAllTicketsResponse = await RequestToGetAllTickets(ticketQuery);
+        getAllTicketsResponse.EnsureSuccessStatusCode();
+        Paginator<TicketListItemDto>? allTickets = await ReadFromJsonAsync<Paginator<TicketListItemDto>>(getAllTicketsResponse);
+        allTickets.Should().NotBeNull();
+
+        TicketListItemDto ticketListItemDto = allTickets.Items.ElementAt(0);
+
+        // Assert
+        allTickets.Page.Should().Be(ticketQuery.Page);
+        allTickets.PageSize.Should().Be(ticketQuery.PageSize);
+        allTickets.TotalCount.Should().Be(1);
+        allTickets.Items.Count.Should().Be(1);
+
+        ticketListItemDto.Id.Should().Be(createdTicket1.Id);
+        ticketListItemDto.Title.Should().Be(createdTicket1.Title);
+        ticketListItemDto.Description.Should().Be(description1);
+        ticketListItemDto.ReporterEmail.Should().Be(createdTicket1.ReporterEmail);
+        ticketListItemDto.AssigneeEmail.Should().BeNull();
+        ticketListItemDto.Priority.Should().Be(createdTicket1.Priority);
+        ticketListItemDto.Status.Should().Be(createdTicket1.Status);
+        ticketListItemDto.CreatedAt.Should().Be(createdTicket1.CreatedAt);
+        ticketListItemDto.UpdatedAt.Should().Be(createdTicket1.CreatedAt);
+        ticketListItemDto.UpdatedAt.Should().Be(createdTicket1.UpdatedAt);
+        ticketListItemDto.CommentsCount.Should().Be(0);
+        ticketListItemDto.StatusChangesCount.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(null, null, null, null, null, null)]
+    [InlineData(1, null, null, null, null, null)]
+    [InlineData(1000, null, null, null, null, null)]
+    [InlineData(null, 1, null, null, null, null)]
+    [InlineData(null, 100, null, null, null, null)]
+    [InlineData(null, null, TicketStatus.Open, null, null, null)]
+    [InlineData(null, null, null, TicketPriority.High, null, null)]
+    [InlineData(null, null, null, null, "test@example.com", null)]
+    [InlineData(null, null, null, null, null, "test")]
+    [InlineData(1000, 100, null, null, null, null)]
+    [InlineData(null, 100, TicketStatus.Resolved, null, null, null)]
+    [InlineData(null, null, TicketStatus.InProgress, TicketPriority.Critical, null, null)]
+    [InlineData(null, null, null, TicketPriority.High, "YUI39od9@dsad.com", null)]
+    [InlineData(null, null, null, null, "YUI39od9@dsad.com", "test")]
+    [InlineData(1000, 100, TicketStatus.Closed, null, null, null)]
+    [InlineData(null, 100, TicketStatus.Open, TicketPriority.Low, null, null)]
+    [InlineData(null, null, TicketStatus.InProgress, TicketPriority.Medium, "correct@gmail.com", null)]
+    [InlineData(null, null, null, TicketPriority.Medium, "correct@gmail.com", "test")]
+    [InlineData(1000, 100, TicketStatus.Resolved, TicketPriority.Medium, null, null)]
+    [InlineData(null, 100, TicketStatus.Open, TicketPriority.High, "yahoo@outlook.com", null)]
+    [InlineData(null, 100, TicketStatus.Open, TicketPriority.High, "yahoo@outlook.com", "test")]
+    [InlineData(1000, 100, TicketStatus.Open, TicketPriority.High, "yahoo@outlook.com", "test")]
     public async Task GetAllTickets_ShouldReturnOk_WhenQueryIsValid(
-        int? page, int? pageSize, TicketStatus? status, TicketPriority? priority, string? assigneeEmail)
+        int? page, int? pageSize,
+        TicketStatus? status, TicketPriority? priority,
+        string? assignee, string? search)
     {
         // Arrange
         string requestUrl = $"/api/tickets?";
@@ -693,7 +882,8 @@ public class TicketsControllerTests : IAsyncLifetime
         if (pageSize is not null) requestUrl += $"PageSize={pageSize}&";
         if (status is not null) requestUrl += $"Status={status}&";
         if (priority is not null) requestUrl += $"Priority={priority}&";
-        if (assigneeEmail is not null) requestUrl += $"requestUrl{assigneeEmail}&";
+        if (assignee is not null) requestUrl += $"Assignee={assignee}&";
+        if (search is not null) requestUrl += $"Search={search}&";
 
         // Act
         using HttpResponseMessage getAllTicketsResponse = await _client.GetAsync(
@@ -707,7 +897,7 @@ public class TicketsControllerTests : IAsyncLifetime
     [Theory]
     [MemberData(nameof(InvalidTicketQuery))]
     public async Task GetAllTickets_ShouldReturnBadRequest_WhenQueryIsInvalid(
-        int page, int pageSize, string status, string priority, string assignee)
+        int page, int pageSize, string status, string priority, string assignee, string search)
     {
         // Act
         using HttpResponseMessage getAllTicketsResponse = await _client.GetAsync(
@@ -716,7 +906,8 @@ public class TicketsControllerTests : IAsyncLifetime
             $"PageSize={pageSize}&" +
             $"Status={status}&" +
             $"Priority={priority}&" +
-            $"Assignee={assignee}",
+            $"Assignee={assignee}&" +
+            $"Search={search}",
             TestContext.Current.CancellationToken);
         getAllTicketsResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 

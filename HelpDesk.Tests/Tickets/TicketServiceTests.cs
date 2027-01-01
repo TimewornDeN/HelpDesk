@@ -46,7 +46,9 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         };
 
     private static TicketQuery CreateTicketQuery(
-        int? page = null, int? pageSize = null, TicketStatus? status = null, TicketPriority? priority = null, string? assignee = null)
+        int? page = null, int? pageSize = null,
+        TicketStatus? status = null, TicketPriority? priority = null,
+        string? assignee = null, string? search = null)
     {
         var ticketQuery = new TicketQuery();
 
@@ -55,6 +57,7 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         ticketQuery.Status = status ?? ticketQuery.Status;
         ticketQuery.Priority = priority ?? ticketQuery.Priority;
         ticketQuery.Assignee = assignee ?? ticketQuery.Assignee;
+        ticketQuery.Search = search ?? ticketQuery.Search;
 
         return ticketQuery;
     }
@@ -392,6 +395,49 @@ public class TicketServiceTests(PostgresFixture fixture) : IAsyncLifetime
         ticketListItemDto.CreatedAt.Should().Be(returnedTicket.CreatedAt);
         ticketListItemDto.UpdatedAt.Should().Be(returnedTicket.CreatedAt);
         ticketListItemDto.UpdatedAt.Should().Be(returnedTicket.UpdatedAt);
+        ticketListItemDto.CommentsCount.Should().Be(0);
+        ticketListItemDto.StatusChangesCount.Should().Be(0);
+
+        ticketsCount.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task GetAllTicketsAsync_ShouldReturnAllTickets_WhenFiltersSearchIsApplied()
+    {
+        // Arrange
+        CreateTicketDto createTicketDto1 = CreateValidCreateTicketDto(1, TicketPriority.Medium);
+        _ = await CreateTicketAsync(createTicketDto1);
+
+        _fakeTimeProvider.Advance(TimeSpan.FromMinutes(5));
+
+        CreateTicketDto createTicketDto2 = CreateValidCreateTicketDto(2, TicketPriority.Medium);
+        ReturnTicketDto createdTicket2 = await CreateTicketAsync(createTicketDto2);
+
+        TicketQuery ticketQuery = CreateTicketQuery(1, 1, TicketStatus.Open, TicketPriority.Medium, null, "TiCkEt 2");
+
+        // Act
+        Paginator<TicketListItemDto> allTickets = await GetAllTicketsAsync(ticketQuery);
+
+        TicketListItemDto? ticketListItemDto = allTickets.Items.ElementAt(0);
+
+        int ticketsCount = await GetTicketsCountInDatabase();
+
+        // Assert
+        allTickets.Page.Should().Be(ticketQuery.Page);
+        allTickets.PageSize.Should().Be(ticketQuery.PageSize);
+        allTickets.TotalCount.Should().Be(1);
+        allTickets.Items.Count.Should().Be(1);
+
+        ticketListItemDto.Id.Should().Be(createdTicket2.Id);
+        ticketListItemDto.Title.Should().Be(createdTicket2.Title);
+        ticketListItemDto.Description.Should().Be(createdTicket2.Description);
+        ticketListItemDto.ReporterEmail.Should().Be(createdTicket2.ReporterEmail);
+        ticketListItemDto.AssigneeEmail.Should().Be(createdTicket2.AssigneeEmail);
+        ticketListItemDto.Priority.Should().Be(createdTicket2.Priority);
+        ticketListItemDto.Status.Should().Be(createdTicket2.Status);
+        ticketListItemDto.CreatedAt.Should().Be(createdTicket2.CreatedAt);
+        ticketListItemDto.UpdatedAt.Should().Be(createdTicket2.CreatedAt);
+        ticketListItemDto.UpdatedAt.Should().Be(createdTicket2.UpdatedAt);
         ticketListItemDto.CommentsCount.Should().Be(0);
         ticketListItemDto.StatusChangesCount.Should().Be(0);
 

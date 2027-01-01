@@ -14,13 +14,18 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
     private Task<bool> IsTicketExist(Guid ticketId, CancellationToken cancellationToken)
         => _context.Tickets.AnyAsync(t => t.Id == ticketId, cancellationToken);
 
-    public async Task<VersionedResult<ReturnTicketDto>?> GetTicketByIdAsync(Guid ticketId, CancellationToken cancellationToken) 
+    private static string EscapeLikePattern(string value) => value
+            .Replace("\\", "\\\\")
+            .Replace("%", "\\%")
+            .Replace("_", "\\_");
+
+    public async Task<VersionedResult<ReturnTicketDto>?> GetTicketByIdAsync(Guid ticketId, CancellationToken cancellationToken)
     {
         Ticket? ticket = await _context.Tickets
             .AsNoTracking()
             .FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
 
-        if (ticket is null) 
+        if (ticket is null)
         {
             return null;
         }
@@ -70,9 +75,17 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
             ticketsQuery = ticketsQuery.Where(t => t.Priority == ticketQuery.Priority.Value);
         }
 
-        if (ticketQuery.Assignee is not null) 
+        if (ticketQuery.Assignee is not null)
         {
             ticketsQuery = ticketsQuery.Where(t => t.AssigneeEmail == ticketQuery.Assignee);
+        }
+
+        if (ticketQuery.Search is not null)
+        {
+            string search = EscapeLikePattern(ticketQuery.Search);
+            ticketsQuery = ticketsQuery.Where(t =>
+                EF.Functions.ILike(t.Title, $"%{search}%", "\\") ||
+                EF.Functions.ILike(t.Description, $"%{search}%", "\\"));
         }
 
         int totalCount = await ticketsQuery.CountAsync(cancellationToken);
@@ -100,7 +113,7 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
             return UpdateTicketResult.TicketNotFound();
         }
 
-        if (ticket.Status is TicketStatus.Closed) 
+        if (ticket.Status is TicketStatus.Closed)
         {
             return UpdateTicketResult.TicketStatusIsClosed();
         }
@@ -184,7 +197,7 @@ public class TicketService(HelpDeskDbContext context, TimeProvider timeProvider)
             return UpdateTicketAssigneeEmailResult.TicketNotFound();
         }
 
-        if (ticket.Status is TicketStatus.Closed) 
+        if (ticket.Status is TicketStatus.Closed)
         {
             return UpdateTicketAssigneeEmailResult.TicketStatusIsClosed();
         }

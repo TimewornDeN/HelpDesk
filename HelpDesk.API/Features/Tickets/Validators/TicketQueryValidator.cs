@@ -36,5 +36,13 @@ public class TicketQueryValidator : AbstractValidator<TicketQuery>
             .EmailAddress()
             .WithMessage("Assignee must be a valid email address.")
             .When(x => x.Assignee is not null);
+
+        RuleFor(x => x.Search)
+            .Cascade(CascadeMode.Stop)
+            .MinimumLength(2)
+            .WithMessage("Search must be at least 2 characters long.")
+            .MaximumLength(100)
+            .WithMessage("Search cannot be longer than 100 characters.")
+            .When(x => x.Search is not null);
     }
 }
